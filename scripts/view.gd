@@ -333,7 +333,7 @@ func _one(a) -> void:
 		_arm(a, who, q, go)
 	var top := (q + Vector2(-s.x / 2, (14 if big else 6) - s.y)).round()
 	if a.dir.x < 0:
-		draw_texture_rect(tex, Rect2(top + Vector2(s.x, 0), Vector2(-s.x, s.y)), false)
+		draw_texture_rect(tex, Rect2(top, Vector2(-s.x, s.y)), false)  # (a minus width flips it where it stands)
 	else:
 		draw_texture(tex, top)
 	if not held and who != "h":
