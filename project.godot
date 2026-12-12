@@ -6,7 +6,7 @@ config_version=5
 
 config/name="Pilgrim"
 config/description="Send a hero from one bonfire to the next. They fight; you pick the way and the weapon."
-config/version="0.0"
+config/version="0.1"
 run/main_scene="res://scenes/main.tscn"
 config/icon="res://icon.png"
 boot_splash/bg_color=Color(0.05, 0.05, 0.08, 1)
