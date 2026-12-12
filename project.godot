@@ -1,0 +1,36 @@
+; Engine configuration file.
+
+config_version=5
+
+[application]
+
+config/name="Pilgrim"
+config/description="Send a hero from one bonfire to the next. They fight; you pick the way and the weapon."
+config/version="0.0"
+run/main_scene="res://scenes/main.tscn"
+config/icon="res://icon.png"
+boot_splash/bg_color=Color(0.05, 0.05, 0.08, 1)
+boot_splash/show_image=false
+
+[autoload]
+
+ScreenshotRecorder="*res://scripts/screenshot_recorder.gd"
+
+[display]
+
+window/size/viewport_width=540
+window/size/viewport_height=960
+window/stretch/mode="disabled"
+window/handheld/orientation=6
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=true
+pointing/emulate_mouse_from_touch=false
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+textures/canvas_textures/default_texture_filter=0
