@@ -272,7 +272,7 @@ static func _paint(rows: Array, swap: Dictionary) -> Image:
 
 
 ## The ground, walls and all, as one picture (16 pixels a tile).
-static func ground(map: Array) -> Image:
+static func ground(map: Array, hall_rows: int) -> Image:
 	const T := 16
 	var w: int = (map[0] as String).length()
 	var img := Image.create(w * T, map.size() * T, false, Image.FORMAT_RGBA8)
@@ -305,8 +305,8 @@ static func ground(map: Array) -> Image:
 					if not shut.call(x, y - 1):
 						img.fill_rect(Rect2i(o, Vector2i(T, 1)), edge)
 				continue
-			var hall := y < 15  # (the warden's hall: laid stone; outside: dirt and old paving)
-			var road: bool = absi(x - 7) <= 1 and y > 33
+			var hall := y < hall_rows  # (the warden's hall: laid stone; outside: dirt and old paving)
+			var road: bool = absi(x - 7) <= 1
 			var base := Color("3d3f4b") if hall else (Color("4a453f") if road else Color("37392f"))
 			img.fill_rect(Rect2i(o, Vector2i(T, T)), base)
 			if hall or road or rng.randf() < 0.16:
@@ -343,3 +343,215 @@ static func ground(map: Array) -> Image:
 
 static func _rect(img: Image, o: Vector2i, x: int, y: int, w: int, h: int, c: Color) -> void:
 	img.fill_rect(Rect2i(o, Vector2i(16, 16)).intersection(Rect2i(o + Vector2i(x, y), Vector2i(w, h))), c)
+
+
+const EL := {
+	"fire": [Color("e0622a"), Color("ffc44f")], "ice": [Color("5aa9d6"), Color("d8f4ff")], "lightning": [Color("e8c93a"), Color("fff9c9")],
+	"water": [Color("2f6fc4"), Color("8cc6ff")], "explosion": [Color("c43a2a"), Color("ffe08a")], "storm": [Color("6a55b0"), Color("c9b8ff")],
+}
+const IPAL := {
+	"k": Color("14121c"), "b": Color("5a3d2c"), "B": Color("8a6040"), "t": Color("c0935f"), "c": Color("566175"), "C": Color("8d98ab"), "l": Color("dbe3ea"),
+	"r": Color("c43a2a"), "o": Color("e8822a"), "y": Color("ffd34f"), "w": Color("fff9e6"), "i": Color("3f86b8"), "I": Color("7cc7ea"), "j": Color("d8f4ff"),
+	"u": Color("2456a0"), "U": Color("4a90dd"), "v": Color("4b3d80"), "V": Color("8a77cc"), "g": Color("4f7a4a"), "G": Color("7fae6c"),
+}
+const ICONS := {
+	"wood": [
+		"............",
+		"........kkk.",
+		".......ktttk",
+		"......kBtBtk",
+		".....kBBtttk",
+		"....kBbBBkk.",
+		"...kBBBbBk..",
+		"..kBbBBBk...",
+		".kBBBbBk....",
+		".kbBBBk.....",
+		"..kkkk......",
+		"............"],
+	"steel": [
+		"............",
+		"............",
+		"....kkkkkk..",
+		"...kllllllk.",
+		"..kllllllCk.",
+		".kCCCCCCkCk.",
+		".kCCCCCCkck.",
+		".kCCcCCCkk..",
+		".kccccckk...",
+		"..kkkkk.....",
+		"............",
+		"............"],
+	"fire": [
+		".....k......",
+		"....kok.....",
+		"....kook....",
+		"...kooook...",
+		"..koooooko..",
+		"..kooyookok.",
+		".kooyyyoook.",
+		".kooyyyyook.",
+		".kooywwyook.",
+		".kroywwyork.",
+		"..kroyyork..",
+		"...kkkkkk..."],
+	"ice": [
+		".....kk.....",
+		"....kjIk....",
+		"....kjIk....",
+		".kk.kjIk.kk.",
+		".kjkkjIkkIk.",
+		".kjIkjIkjIk.",
+		"..kIkjIkIk..",
+		"..kIjjIIIk..",
+		"..kiIjIIik..",
+		"...kiIIik...",
+		"....kiik....",
+		".....kk....."],
+	"lightning": [
+		"......kkkk..",
+		".....kyywk..",
+		"....kyywk...",
+		"...kyywk....",
+		"..kyywkkk...",
+		".kyyyywwk...",
+		".kkkkyyk....",
+		"....kywk....",
+		"...kyyk.....",
+		"...kyk......",
+		"..kyk.......",
+		"..kk........"],
+	"water": [
+		".....kk.....",
+		"....kUUk....",
+		"....kUUk....",
+		"...kUUUUk...",
+		"..kUUUUUUk..",
+		"..kUjUUUUk..",
+		".kUjUUUUUUk.",
+		".kUjUUUUUuk.",
+		".kUjjUUUUuk.",
+		".kuUUUUUuuk.",
+		"..kuuuuuuk..",
+		"...kkkkkk..."],
+	"explosion": [
+		".k...kk...k.",
+		"krk.kook.krk",
+		".krkkookkrk.",
+		"..kroyyork..",
+		".kkoywwyokk.",
+		"kooywwwwyook",
+		"kooywwwwyook",
+		".kkoywwyokk.",
+		"..kroyyork..",
+		".krkkookkrk.",
+		"krk.kook.krk",
+		".k...kk...k."],
+	"storm": [
+		"....kkkk....",
+		"..kkVVVVkk..",
+		".kVVVVVVVVk.",
+		"kVVVVVVVVVVk",
+		"kvVVVVVVVVvk",
+		"kvvvvvvvvvvk",
+		".kkkykkkykk.",
+		"..kyyk.kyk..",
+		"..kyk.kyyk..",
+		".kyyk.kyk...",
+		".kyk..kk....",
+		"..k........."],
+	"shield": [
+		".kkkkkkkkkk.",
+		".kBBBBBBBBk.",
+		".kBBBllBBBk.",
+		".kBBBllBBBk.",
+		".kBllllllBk.",
+		".kBllllllBk.",
+		".kBBBllBBBk.",
+		".kbBBllBBbk.",
+		"..kbBllBbk..",
+		"...kbBBbk...",
+		"....kbbk....",
+		".....kk....."],
+	"dodge": [
+		"............",
+		"....kkkk....",
+		"...kGGGk.kk.",
+		"...kGGGk....",
+		"...kGGk.kkk.",
+		"...kGGk.....",
+		"..kkGGkk.kk.",
+		".kGGGGGGk...",
+		"kGGGGGGGGk..",
+		"kggggggggk..",
+		".kkkkkkkk...",
+		"............"],
+	"spell": [
+		"............",
+		".....kk.....",
+		"....kVVk....",
+		"....kwVk....",
+		".kkkVwVVkkk.",
+		"kVVVwwwVVVVk",
+		".kVwwwwwVVk.",
+		"..kVwwwVVk..",
+		"..kVVwVVVk..",
+		".kVVVkkVVVk.",
+		".kVkk..kkVk.",
+		"..k......k.."],
+	"flask": [
+		"............",
+		"....kkkk....",
+		"....kttk....",
+		"....kllk....",
+		"...kllllk...",
+		"..klyyyylk..",
+		".klyyyyyylk.",
+		".kyywyyyyyk.",
+		".koywyyyyok.",
+		".kooyyyyook.",
+		"..kooooook..",
+		"...kkkkkk..."],
+}
+
+
+## Pictures for the cards and the places to put them; weapons drawn slantwise.
+static func icons() -> Dictionary:
+	var out := {}
+	for id in ICONS:
+		out[id] = ImageTexture.create_from_image(_letters(ICONS[id]))
+	var k := IPAL.k as Color
+	var l := IPAL.l as Color
+	var c := IPAL.C as Color
+	var b := IPAL.B as Color
+	var t := IPAL.t as Color
+	var made := {  # [from, to, width, color] on 16 x 16
+		"plain": [[2, 13, 4, 11, 1, b], [4, 8, 8, 12, 1, b], [6, 9, 12, 3, 2, Color("8f8577")], [6, 9, 12, 3, 1, Color("b3a78f")]],
+		"club": [[2, 13, 7, 8, 2, b], [7, 8, 12, 3, 4, b], [8, 6, 12, 2, 2, t]],
+		"knife": [[4, 11, 6, 9, 2, b], [7, 8, 12, 3, 2, c], [8, 7, 12, 3, 1, l]],
+		"sword": [[2, 13, 4, 11, 1, b], [3, 8, 7, 12, 1, t], [5, 10, 13, 2, 2, c], [6, 9, 13, 2, 1, l]],
+		"bow": [[3, 2, 10, 3, 2, b], [10, 3, 13, 6, 2, t], [13, 6, 13, 12, 2, b], [3, 2, 13, 13, 1, l], [3, 12, 10, 6, 1, t]],
+		"daggers": [[2, 11, 4, 9, 2, b], [5, 8, 9, 3, 2, l], [7, 14, 9, 12, 2, b], [10, 11, 14, 6, 2, l]],
+		"spear": [[1, 14, 11, 4, 1, t], [11, 4, 14, 1, 2, l], [10, 2, 13, 5, 1, c]],
+		"greatsword": [[1, 14, 3, 12, 2, b], [2, 8, 7, 13, 1, t], [4, 10, 12, 2, 4, c], [5, 10, 13, 2, 2, l]],
+	}
+	for id in made:
+		var img := Image.create(18, 18, false, Image.FORMAT_RGBA8)
+		for pass_ in 2:  # (the outline, then the thing)
+			for m in made[id]:
+				var n := maxi(absi(m[2] - m[0]), absi(m[3] - m[1]))
+				for i in n + 1:
+					var p := Vector2i(Vector2(m[0], m[1]).lerp(Vector2(m[2], m[3]), i / float(n)).round()) + Vector2i.ONE
+					var r := Rect2i(p - Vector2i.ONE * (int(m[4]) / 2), Vector2i.ONE * int(m[4]))
+					img.fill_rect((r.grow(1) if pass_ == 0 else r).intersection(Rect2i(0, 0, 18, 18)), k if pass_ == 0 else m[5])
+		out[id] = ImageTexture.create_from_image(img)
+	return out
+
+
+static func _letters(rows: Array) -> Image:
+	var img := Image.create(12, 12, false, Image.FORMAT_RGBA8)
+	for y in 12:
+		var row: String = rows[y]
+		for x in mini(12, row.length()):
+			if IPAL.has(row[x]):
+				img.set_pixel(x, y, IPAL[row[x]])
+	return img
