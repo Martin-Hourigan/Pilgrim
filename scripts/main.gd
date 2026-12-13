@@ -8,7 +8,6 @@ const View = preload("res://scripts/view.gd")
 const Update = preload("res://scripts/update.gd")
 const Updater = preload("res://scripts/updater.gd")
 const SAVE := "user://pilgrim.json"
-const SLOW := 0.12  # how fast the walk goes while a card's held
 const ORIENTS := ["auto", "portrait", "landscape"]
 
 const INK := Color("f1ead9")
@@ -158,7 +157,6 @@ func back() -> void:
 func _process(dt: float) -> void:
 	_fit()
 	told_t -= dt
-	var rate := SLOW if drag >= 0 and mode == "walk" else 1.0
 	for d in [shakes, glows]:
 		for k in d.keys():
 			d[k] -= dt
@@ -167,7 +165,7 @@ func _process(dt: float) -> void:
 	if mode == "walk" and not settings:
 		hold -= dt
 		if hold <= 0.0 and sim.pending.is_empty():
-			clock += minf(dt * rate, 0.5)
+			clock += minf(dt, 0.5)
 			while clock >= Sim.TICK and sim.over == "" and sim.pending.is_empty():
 				clock -= Sim.TICK
 				sim.step()
@@ -194,7 +192,7 @@ func _process(dt: float) -> void:
 	else:
 		off.y = -view.view.y * (0.2 if asking else 0.09)
 	view.lean = off
-	view.advance(dt * rate)
+	view.advance(dt)
 	ui.queue_redraw()
 
 

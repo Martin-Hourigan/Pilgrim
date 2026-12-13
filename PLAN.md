@@ -4,7 +4,7 @@ A souls-like you watch, and help with cards. The hero walks from one bonfire to 
 You never control them: you play cards onto them while they go, and pick the way at forks.
 
 ## v0.2: cards (agreed)
-- Draw a card every few seconds, up to 5 in hand; a full hand stops the draw. Time slows while a card's held.
+- Draw a card every few seconds, up to 5 in hand; a full hand stops the draw. The fight never slows, even with a card held.
 - Two sorts of card. MATERIALS: wood, steel. ELEMENTS: fire, ice, lightning.
 - Four places to put them: WEAPON, SHIELD, DODGE, SPELL.
 - Materials ADD to the weapon: wood + steel = sword, 2 wood + steel = spear, wood + 2 steel = greatsword, 2 wood = bow.
