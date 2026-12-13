@@ -49,16 +49,21 @@ func _level() -> void:
 
 func _cards() -> void:
 	var s = Sim.new(1)
-	s.hand = [card("wood"), card("steel"), card("wood"), card("fire"), card("ice")]
+	s.hand = [card("wood"), card("steel"), card("fire"), card("wood"), card("steel"), card("wood"), card("ice"), card("wood")]
 	s.play(0, "weapon")
 	check(s.weapon.id == "club", "wood: a club")
 	s.play(0, "weapon")
-	check(s.weapon.id == "sword", "and steel: a sword")
+	check(s.weapon.id == "knife", "steel takes its place: a dagger")
 	s.weapon.left = 3
-	s.play(1, "weapon")  # fire
+	s.play(0, "weapon")  # fire
 	check(s.weapon.el == "fire" and s.weapon.left == 3, "fire doesn't reset the wear")
-	s.play(0, "weapon")  # wood
-	check(s.weapon.id == "spear" and s.weapon.el == "fire" and s.weapon.left == Sim.WEAPONS.spear.lasts, "wood makes it a spear, still alight, good as new")
+	check(s.combine(0, 1) and s.hand[0].id == "sword", "wood and steel in the hand: a sword")
+	check(s.combine(0, 1) and s.hand[0].id == "spear", "and another wood: a spear")
+	check(not s.combine(0, 1) and not s.combine(0, 2), "no ice in it, and no fourth")
+	check(not s.play(0, "shield"), "no spear on a shield")
+	var gone: int = s.spent.size()
+	s.play(0, "weapon")
+	check(s.weapon.id == "spear" and s.weapon.el == "fire" and s.weapon.left == Sim.WEAPONS.spear.lasts and s.spent.size() == gone + 3, "a spear in hand, still alight; three cards go back")
 	s.play(0, "weapon")  # ice
 	check(s.weapon.el == "ice", "ice takes the fire's place")
 	s.weapon.left = 1

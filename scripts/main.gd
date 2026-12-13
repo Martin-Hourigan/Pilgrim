@@ -387,7 +387,7 @@ func _tint(id: String) -> Color:
 	var el := id.trim_suffix("2")
 	if Art.EL.has(el):
 		return Art.EL[el][0]
-	return Color("8a6040") if id == "wood" else Color("7d889b")
+	return Color("8a6040") if id in ["wood", "bow"] else Color("7d889b")
 
 
 func _card(r: Rect2, id: String, lift := false) -> void:
@@ -402,8 +402,8 @@ func _card(r: Rect2, id: String, lift := false) -> void:
 		_pic(id.trim_suffix("2"), Rect2(pic.position + Vector2(u(6), u(3)), pic.size))
 	else:
 		_pic(id, pic)
-	var t := Sim.el_name(id)
-	_text(Vector2(r.position.x, r.end.y - u(17)), t, 9.5 if t.length() > 7 else 11, INK, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	var t := Sim.card_name(id)
+	_text(Vector2(r.position.x, r.end.y - u(17)), t, 8.0 if t.length() > 9 else (9.5 if t.length() > 7 else 11.0), INK, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 
 
 func _slot(slot: String) -> void:
@@ -484,7 +484,7 @@ func _hand() -> void:
 	if on is String:
 		says = sim.would(sim.hand[drag], on)
 	elif on is int:
-		says = Sim.el_name(Sim.mix(sim.hand[drag], sim.hand[on]))
+		says = Sim.card_name(Sim.mix(sim.hand[drag], sim.hand[on]))
 	_card(at, sim.hand[drag].id, says != "")
 	if says != "":  # (what it'd be, before letting go)
 		var w := font.get_string_size(says, HORIZONTAL_ALIGNMENT_LEFT, -1, int(u(17))).x + u(24)
@@ -518,7 +518,7 @@ func _fire_page() -> void:
 	# what makes what, in pictures
 	var r := _page(u(236))
 	var made := [["wood", "steel", "sword"], ["wood", "wood", "bow"], ["steel", "steel", "daggers"], ["wood", "wood", "steel", "spear"], ["wood", "steel", "steel", "greatsword"]]
-	var mixed := [["fire", "ice", "water"], ["fire", "lightning", "explosion"], ["ice", "lightning", "storm"]]
+	var mixed := [["fire", "ice", "water"], ["fire", "lightning", "explosion"], ["ice", "lightning", "storm"], ["wood", "club"], ["steel", "knife"]]
 	_panel(Rect2(r.position, Vector2(r.size.x, u(176))))
 	var half := r.size.x * 0.56
 	for k in 2:

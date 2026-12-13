@@ -184,7 +184,7 @@ func saw(e: Dictionary) -> void:
 			_spray(at(e.who), 8, Art.EL.ice[1])
 		"played":
 			if e.slot != "spell":
-				var c: Color = Art.EL[e.id.trim_suffix("2")][1] if Art.EL.has(e.id.trim_suffix("2")) else (Color("c0935f") if e.id == "wood" else Color("dbe3ea"))
+				var c: Color = Art.EL[e.id.trim_suffix("2")][1] if Art.EL.has(e.id.trim_suffix("2")) else (Color("c0935f") if e.id in ["wood", "bow"] else Color("dbe3ea"))
 				rings.append({"pos": at(sim.hero), "r": 14.0, "t": 0.25, "len": 0.25, "color": c})
 				_spray(at(sim.hero), 10, c, 45.0)
 		"worn":

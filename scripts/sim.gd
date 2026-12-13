@@ -14,16 +14,16 @@ const DIRS := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 ## lasts: blows landed before it breaks.
 const WEAPONS := {
 	"plain": {"name": "OLD SWORD", "wind": 5, "hit": 2, "rest": 7, "dmg": 12, "cost": 16, "reach": 1, "side": 0, "guard": "block", "lasts": 10},
-	"club": {"name": "CLUB", "wind": 7, "hit": 2, "rest": 8, "dmg": 19, "cost": 18, "reach": 1, "side": 0, "guard": "block", "lasts": 10, "knock": 1.6},
-	"knife": {"name": "KNIFE", "wind": 3, "hit": 1, "rest": 4, "dmg": 11, "cost": 9, "reach": 1, "side": 0, "guard": "roll", "lasts": 16, "back": 2.5},
+	"club": {"name": "WOODEN CLUB", "wind": 7, "hit": 2, "rest": 8, "dmg": 19, "cost": 18, "reach": 1, "side": 0, "guard": "block", "lasts": 10, "knock": 1.6},
+	"knife": {"name": "DAGGER", "wind": 3, "hit": 1, "rest": 4, "dmg": 11, "cost": 9, "reach": 1, "side": 0, "guard": "roll", "lasts": 16, "back": 2.5},
 	"sword": {"name": "SWORD", "wind": 5, "hit": 2, "rest": 6, "dmg": 22, "cost": 16, "reach": 1, "side": 0, "guard": "block", "lasts": 14},
 	"bow": {"name": "BOW", "wind": 9, "hit": 2, "rest": 7, "dmg": 17, "cost": 12, "reach": 6, "side": 0, "guard": "step", "lasts": 12, "bow": true},
 	"daggers": {"name": "TWIN DAGGERS", "wind": 3, "hit": 1, "rest": 4, "dmg": 14, "cost": 10, "reach": 1, "side": 0, "guard": "roll", "lasts": 22, "back": 3.0},
 	"spear": {"name": "SPEAR", "wind": 6, "hit": 2, "rest": 7, "dmg": 22, "cost": 16, "reach": 2, "side": 0, "guard": "step", "lasts": 15},
 	"greatsword": {"name": "GREATSWORD", "wind": 12, "hit": 3, "rest": 12, "dmg": 54, "cost": 30, "reach": 1, "side": 1, "guard": "trade", "lasts": 9, "heavy": true},
 }
-## "wood steel" counts -> the weapon.
-const MADE := {"0 0": "plain", "1 0": "club", "0 1": "knife", "1 1": "sword", "2 0": "bow", "0 2": "daggers", "2 1": "spear", "1 2": "greatsword"}
+## "wood steel" counts in a card -> the weapon it is.
+const MADE := {"1 0": "club", "0 1": "knife", "1 1": "sword", "2 0": "bow", "0 2": "daggers", "2 1": "spear", "1 2": "greatsword"}
 const MATERIALS := ["wood", "steel"]
 const ELEMENTS := ["fire", "ice", "lightning"]
 const MIXES := {"fire ice": "water", "fire lightning": "explosion", "ice lightning": "storm"}
@@ -108,13 +108,13 @@ var held := 0  # (ticks spent waiting for an opening)
 var near: Dictionary = {}  # tile -> steps from the hero
 var full: Dictionary = {}  # tile -> who's on it
 
-# the cards: each is {id, parts} (a mix keeps the two it was made of)
+# the cards: each is {id, parts} (a mix keeps the ones it was made of)
 var hand: Array = []
 var deck: Array = []
 var spent: Array = []
 var draw_t := DRAW
 # what's on the hero: el the element, big a double one, left the uses to go
-var weapon := {"id": "plain", "wood": 0, "steel": 0, "el": "", "big": false, "left": 0}
+var weapon := {"id": "plain", "el": "", "big": false, "left": 0}
 var shield := {"mat": "", "el": "", "big": false, "left": 0}
 var dodge := {"el": "", "big": false, "left": 0}
 var lays: Dictionary = {}  # tile -> {el, t, big}: fire, ice and water on the ground
@@ -208,8 +208,19 @@ func _draw() -> void:
 	events.append({"what": "draw"})
 
 
+## The weapon a card is: its wood and steel counted ("" if it isn't one).
+static func makes(card: Dictionary) -> String:
+	var wood: int = card.parts.count("wood")
+	var steel: int = card.parts.count("steel")
+	if wood + steel < card.parts.size():
+		return ""
+	return MADE.get("%d %d" % [wood, steel], "")
+
+
 ## What two cards in the hand make together ("" if nothing).
 static func mix(a: Dictionary, b: Dictionary) -> String:
+	if makes(a) != "" and makes(b) != "":
+		return makes({"parts": a.parts + b.parts})
 	if a.parts.size() > 1 or b.parts.size() > 1 or not a.id in ELEMENTS or not b.id in ELEMENTS:
 		return ""
 	if a.id == b.id:
@@ -228,30 +239,22 @@ func combine(a: int, b: int) -> bool:
 	return true
 
 
+static func card_name(id: String) -> String:
+	return WEAPONS[id].name if WEAPONS.has(id) else el_name(id)
+
+
 static func el_name(id: String) -> String:
 	return ("BIG " + id.trim_suffix("2") if id.ends_with("2") else id).to_upper()
 
 
-func _with(id: String) -> Dictionary:  # (the weapon there'd be with one more material)
-	var w := weapon.duplicate()
-	w[id] += 1
-	if MADE.has("%d %d" % [w.wood, w.steel]):
-		w.id = MADE["%d %d" % [w.wood, w.steel]]
-	else:  # (as much as it'll take: it's only mended)
-		w[id] -= 1
-	w.left = WEAPONS[w.id].lasts
-	return w
-
-
 ## What playing this card there would give ("" if it can't go there).
 func would(card: Dictionary, slot: String) -> String:
-	if card.id in MATERIALS:
-		match slot:
-			"weapon":
-				var w := _with(card.id)
-				return ("MEND " if w.id == weapon.id else "") + WEAPONS[w.id].name
-			"shield":
-				return ("MEND " if shield.mat == card.id else "") + card.id.to_upper() + " SHIELD"
+	var made := makes(card)
+	if made != "":
+		if slot == "weapon":
+			return WEAPONS[made].name
+		if slot == "shield" and card.id in MATERIALS:
+			return card.id.to_upper() + " SHIELD"
 		return ""
 	match slot:
 		"weapon":
@@ -271,9 +274,11 @@ func play(i: int, slot: String) -> bool:
 	spent.append_array(card.parts)
 	var el: String = card.id.trim_suffix("2")
 	var big: bool = card.id.ends_with("2")
-	if card.id in MATERIALS:
-		if slot == "weapon":
-			weapon = _with(card.id)
+	var made := makes(card)
+	if made != "":
+		if slot == "weapon":  # (in place of the old one; what's on it carries over)
+			weapon.id = made
+			weapon.left = WEAPONS[made].lasts
 		else:
 			shield.mat = card.id
 			shield.left = SHIELD_MADE
@@ -301,7 +306,7 @@ func _wear(slot: String) -> void:
 	var broke := false
 	if slot == "weapon":
 		broke = weapon.id != "plain"
-		weapon = {"id": "plain", "wood": 0, "steel": 0, "el": "", "big": false, "left": 0}
+		weapon = {"id": "plain", "el": "", "big": false, "left": 0}
 	else:
 		on.el = ""
 		on.big = false

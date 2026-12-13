@@ -46,6 +46,15 @@ func _go() -> void:
 	hold(2, g.card_rect(3).get_center())
 	await process_frame
 	await snap("1mix")
+	var five: Array = g.sim.hand
+	g.sim.hand = [{"id": "sword", "parts": ["wood", "steel"]}, card("steel"), {"id": "daggers", "parts": ["steel", "steel"]}, {"id": "greatsword", "parts": ["wood", "steel", "steel"]}, {"id": "bow", "parts": ["wood", "wood"]}]
+	hold(0, g.card_rect(1).get_center())
+	await process_frame
+	await snap("1make")
+	if a.size() > 2:
+		quit()
+		return
+	g.sim.hand = five
 	hold(0, g.slot_rect("weapon").get_center())
 	await process_frame
 	await snap("2drop")
