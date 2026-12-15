@@ -348,6 +348,7 @@ static func _rect(img: Image, o: Vector2i, x: int, y: int, w: int, h: int, c: Co
 const EL := {
 	"fire": [Color("e0622a"), Color("ffc44f")], "ice": [Color("5aa9d6"), Color("d8f4ff")], "lightning": [Color("e8c93a"), Color("fff9c9")],
 	"water": [Color("2f6fc4"), Color("8cc6ff")], "explosion": [Color("c43a2a"), Color("ffe08a")], "storm": [Color("6a55b0"), Color("c9b8ff")],
+	"wood": [Color("5f7a3a"), Color("a8c46a")], "steel": [Color("6f7a8c"), Color("eef2f6")],
 }
 const IPAL := {
 	"k": Color("14121c"), "b": Color("5a3d2c"), "B": Color("8a6040"), "t": Color("c0935f"), "c": Color("566175"), "C": Color("8d98ab"), "l": Color("dbe3ea"),

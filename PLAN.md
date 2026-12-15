@@ -19,6 +19,32 @@ You never control them: you play cards onto them while they go, and pick the way
 - Spell casts the moment it's dropped.
 - Random path each walk, two forks, a new card from 3 at each, then the Gate Warden.
 
+## RUN mode (second mode, chosen at the fire; CARDS kept as it was)
+- Like Hades: the weapon is picked at the fire and kept for the walk; enchantments are kept for the whole walk.
+- Enchantments go on the ATTACK (weapon), the DODGE or the SPELL. On the weapon they only change what happens to
+  whoever is hit; the big effects are the spells' (storm arrows don't call a cloud).
+- Steel's spell is a fan of knives. You cast the spell yourself, with a limited number of charges.
+
+| | Weapon | Spell |
+|---|---|---|
+| Fire | sets them alight | fireball on a group |
+| Ice | slows; third hit freezes | freezes a group |
+| Lightning | stops the blow they're winding up | bolt that jumps |
+| Water | soaks them | wave that pushes back |
+| Explosion | plants; third hit sets it off | big blast |
+| Storm | sparks on to one other | storm cloud |
+| Wood | (none) | roots hold a group; fire burns roots for more |
+| Steel | (none) | fan of knives |
+
+### RUN: my calls, to check
+- A pick of 3 at the start, after each room and at each fork (8 a walk): one for the weapon, one for the dodge, one for the spell.
+- A new one replaces what's on that place; the same one again makes it bigger.
+- Spell: 3 charges, tap to cast; one comes back with each pick.
+- Shield gone in RUN; weapons that block still block.
+- Dodge with wood leaves brambles that hold whoever steps in; with steel, spikes that hurt them. Storm dodge shocks everyone near.
+- Weapons to pick: sword, spear, bow, greatsword, twin daggers, wooden club, dagger.
+- The new weapon effects (and storm shield/dodge) apply in CARDS too.
+
 ## Assumptions to check
 - The replaced weapon is simply gone (its cards went round when it was played).
 - Three materials at most in a weapon, joined in any order (a bow card + a steel = a spear card).

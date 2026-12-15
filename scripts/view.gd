@@ -103,7 +103,7 @@ func advance(dt: float) -> void:
 				_bit(at(f) + Vector2(rng.randf_range(-w, w), 0), Vector2(0, 20), 0.3, Art.EL.water[1], 60.0)
 	var h := at(sim.hero)
 	if not resting:
-		for on in [sim.weapon, sim.dodge, sim.shield]:  # (whatever's loaded sheds a little of it)
+		for on in [sim.weapon, sim.dodge, sim.shield, sim.spell]:  # (whatever's loaded sheds a little of it)
 			if on.el != "" and rng.randf() < dt * 7.0:
 				_bit(h + Vector2(rng.randf_range(-6, 6), rng.randf_range(-5, 6)), Vector2(rng.randf_range(-4, 4), -14), 0.45, Art.EL[on.el][rng.randi() % 2], 0.0)
 	if sim.over == "win":
@@ -443,7 +443,10 @@ func _one(a) -> void:
 		draw_rect(b, Color(0.5, 0.82, 1.0, 0.5))
 		draw_rect(Rect2(b.position + Vector2(2, 2), Vector2(2, b.size.y - 6)), Color(0.92, 1.0, 1.0, 0.8))
 		draw_rect(b, Color(0.8, 0.95, 1.0, 0.9), false, 1.0)
-	elif who != "hero" and a.cold > 0:
+	if who != "hero" and a.root > 0:  # (roots round the feet)
+		for i in 3:
+			draw_rect(Rect2(p + Vector2(-6 + i * 5, 4 - (i % 2) * 2), Vector2(2, 4 + (i % 2) * 2)), Art.EL.wood[i % 2])
+	if who != "hero" and a.cold > 0 and a.frozen <= 0:
 		draw_rect(Rect2(p + Vector2(-5, 7), Vector2(10, 1)), Art.EL.ice[1])
 	if a.state == "drink":
 		draw_rect(Rect2(q + Vector2(-1, -4), Vector2(3, 4)), Color("ffb03a"))

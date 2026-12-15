@@ -151,7 +151,7 @@ func _init(luck: RandomNumberGenerator) -> void:
 				last = k
 				var s := _lay(ROOMS[k])
 				_people(luck, s.x, _pick(luck, GROUPS[piece[1]]))
-				road.append([{"at": Vector2i(7, map.size() - 1), "what": "walk", "say": _pick(luck, SAID.room) if luck.randf() < 0.5 else ""}])
+				road.append([{"at": Vector2i(7, map.size() - 1), "what": "walk", "pick": true, "say": _pick(luck, SAID.room) if luck.randf() < 0.5 else ""}])
 			"fork":
 				var s := _lay(FORK)
 				var hard := luck.randi() % 2

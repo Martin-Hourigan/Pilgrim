@@ -35,6 +35,8 @@ var shakes := {}  # slot or "hand" -> seconds of wiggle (no, not there)
 var glows := {}  # slot -> seconds of glow (something's just gone on)
 var icons: Dictionary
 var keep := true  # (off in tests: nothing saved)
+var style := "cards"  # "cards", or "run": a weapon from the fire and picks on the way
+var arm := "sword"  # (the weapon a run starts with)
 
 var view: Node2D
 var box: SubViewportContainer
@@ -128,7 +130,7 @@ func _turn() -> void:
 
 ## The next path, ready and waiting past the fire.
 func _fresh() -> void:
-	sim = Sim.new(randi())
+	sim = Sim.new(randi(), arm if style == "run" else "")
 	view.resting = true
 	view.start(sim)
 
@@ -456,6 +458,50 @@ func _slot(slot: String) -> void:
 		_bar(Rect2(r.position + Vector2(u(6), r.size.y - u(8)), Vector2(r.size.x - u(12), u(4))), on.left / float(top), Color("e0564e") if low else Color("c9ced8"))
 
 
+## RUN: the weapon, the dodge and the spell, in a row; the spell's pressed to cast.
+func place_rect(i: int) -> Rect2:
+	var s := safe()
+	var room := s.size.x * 0.5 if wide() else s.size.x
+	var w := (room - u(16)) / 3
+	return Rect2(s.end.x - room + i * (w + u(8)), s.end.y - u(96), w, u(96))
+
+
+func _places() -> void:
+	for i in 3:
+		var place: String = Sim.RUN_PLACES[i]
+		var on: Dictionary = {"weapon": sim.weapon, "dodge": sim.dodge, "spell": sim.spell}[place]
+		var r := place_rect(i)
+		r.position += _jig(place)
+		var c := PANEL
+		if on.el != "":
+			c = (Art.EL[on.el][0] as Color).darkened(0.55)
+			c.a = 0.95
+		if glows.has(place):
+			c = c.lerp(Color("fff6df"), glows[place])
+		var ready: bool = place == "spell" and sim.charges > 0 and on.el != "" and not sim.fighting().is_empty()
+		_panel(r, GOLD if ready else (EDGE if on.el == "" else Art.EL[on.el][0] as Color), c)
+		var pic: String = sim.weapon.id if place == "weapon" else (on.el if place == "spell" and on.el != "" else place)
+		var dim := Color.WHITE if place != "spell" or ready else Color(1, 1, 1, 0.45)
+		_pic(pic, Rect2(r.position + Vector2(0, u(4)), Vector2(r.size.x, r.size.y - u(34))), dim)
+		if on.el != "" and place != "spell":
+			_pic(on.el, Rect2(r.position + Vector2(u(2), u(2)), Vector2(u(19), u(19))))
+		if on.big:
+			_text(r.position + Vector2(u(21), u(3)), "+", 13, GOLD)
+		var name_: String = Sim.WEAPONS[sim.weapon.id].name if place == "weapon" else place.to_upper()
+		_text(Vector2(r.position.x, r.end.y - u(30)), name_, 8.5 if name_.length() > 9 else 10, INK, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		if place == "spell":
+			for n in Sim.CHARGES:
+				var p := Rect2(r.get_center().x + (n - 1) * u(14) - u(5), r.end.y - u(13), u(10), u(7))
+				ui.draw_rect(p.grow(u(1.5)), Color(0.05, 0.05, 0.08, 0.9))
+				ui.draw_rect(p, Color("b9a6ff") if n < sim.charges else Color(0.2, 0.19, 0.24))
+			buttons.append([r, func():
+				if sim.cast():
+					glows["spell"] = 0.4
+					_see()
+				else:
+					shakes["spell"] = 0.4])
+
+
 func _hand() -> void:
 	for slot in Sim.SLOTS:
 		_slot(slot)
@@ -515,8 +561,34 @@ func _fire_page() -> void:
 	_button(set_at, "SETTINGS", func(): settings = true, false, 12)
 	if updater.state in ["new", "downloading", "ready", "download_failed"]:
 		_button(new_at, updater.label(), updater.tap, true, 12)
-	# what makes what, in pictures
 	var r := _page(u(236))
+	var tabs := Rect2(r.position - Vector2(0, u(44)), Vector2(r.size.x, u(38)))
+	for k in 2:
+		var st: String = ["cards", "run"][k]
+		_button(Rect2(tabs.position + Vector2(k * (tabs.size.x / 2 + u(3)), 0), Vector2(tabs.size.x / 2 - u(3), tabs.size.y)), st.to_upper(), func():
+			if style != st:
+				style = st
+				_save()
+				_fresh(), style == st, 14)
+	if style == "run":
+		_panel(Rect2(r.position, Vector2(r.size.x, u(176))))
+		var n := Sim.RUN_WEAPONS.size()
+		var bw := (r.size.x - u(16) - u(6) * 3) / 4
+		for i in n:
+			var id: String = Sim.RUN_WEAPONS[i]
+			var b := Rect2(r.position + Vector2(u(8) + (i % 4) * (bw + u(6)), u(8) + (i / 4) * u(82)), Vector2(bw, u(78)))
+			_panel(b, GOLD if arm == id else EDGE, Color(0.36, 0.17, 0.1, 0.97) if arm == id else PANEL)
+			_pic(id, Rect2(b.position + Vector2(0, u(4)), Vector2(bw, u(50))))
+			var nm: String = Sim.WEAPONS[id].name
+			_text(Vector2(b.position.x, b.end.y - u(20)), nm, 8.0 if nm.length() > 9 else 10, INK, HORIZONTAL_ALIGNMENT_CENTER, bw)
+			buttons.append([b, func():
+				if arm != id:
+					arm = id
+					_save()
+					_fresh()])
+		_button(Rect2(r.position.x, r.end.y - u(50), r.size.x, u(50)), "SET OUT", set_out, true, 19)
+		return
+	# what makes what, in pictures
 	var made := [["wood", "steel", "sword"], ["wood", "wood", "bow"], ["steel", "steel", "daggers"], ["wood", "wood", "steel", "spear"], ["wood", "steel", "steel", "greatsword"]]
 	var mixed := [["fire", "ice", "water"], ["fire", "lightning", "explosion"], ["ice", "lightning", "storm"], ["wood", "club"], ["steel", "knife"]]
 	_panel(Rect2(r.position, Vector2(r.size.x, u(176))))
@@ -567,7 +639,26 @@ func _walk_page() -> void:
 			var c := INK
 			c.a = clampf(told_t * 2.0, 0.0, 1.0)
 			_para(Vector2(s.get_center().x - w / 2, s.position.y + u(52)), w, told, 15, c, HORIZONTAL_ALIGNMENT_CENTER)
-		_hand()
+		if sim.run:
+			_places()
+		else:
+			_hand()
+		return
+	if sim.pending.kind == "pick":
+		var r := _page(u(186))
+		_text(r.position, "TAKE ONE", 18, GOLD, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		var w := minf(u(104), (r.size.x - u(20)) / 3)
+		for i in 3:
+			var o: Dictionary = sim.pending.of[i]
+			var on: Dictionary = {"weapon": sim.weapon, "dodge": sim.dodge, "spell": sim.spell}[o.place]
+			var c := Rect2(r.get_center().x + (i - 1) * (w + u(10)) - w / 2, r.position.y + u(56), w, u(126))
+			var place := Rect2(c.position - Vector2(0, u(26)), Vector2(w, u(24)))
+			_panel(place)
+			_pic(sim.weapon.id if o.place == "weapon" else o.place, Rect2(place.position + Vector2(u(3), u(1)), Vector2(u(22), u(22))))
+			_text(place.position + Vector2(u(22), u(5)), o.place.to_upper(), 11, INK, HORIZONTAL_ALIGNMENT_CENTER, w - u(22))
+			_card(c, o.el + ("2" if on.el == o.el else ""))
+			var k := str(i)
+			buttons.append([c.merge(place), func(): answer(k)])
 		return
 	if sim.pending.kind == "fork":
 		var r := _page(u(190))
@@ -655,7 +746,7 @@ func _save() -> void:
 		return
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"walks": walks, "fires": fires, "orient": orient}))
+		f.store_string(JSON.stringify({"walks": walks, "fires": fires, "orient": orient, "style": style, "arm": arm}))
 
 
 func _load() -> void:
@@ -668,3 +759,7 @@ func _load() -> void:
 	fires = int(d.get("fires", 0))
 	if d.get("orient", "") in ORIENTS:
 		orient = d.orient
+	if d.get("style", "") in ["cards", "run"]:
+		style = d.style
+	if d.get("arm", "") in Sim.RUN_WEAPONS:
+		arm = d.arm

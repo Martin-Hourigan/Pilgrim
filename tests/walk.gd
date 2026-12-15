@@ -11,7 +11,7 @@ func _initialize() -> void:
 
 func _go() -> void:
 	await process_frame
-	await run_sections("walk", ["level", "cards", "walks", "screen"])
+	await run_sections("walk", ["level", "cards", "walks", "run", "screen"])
 
 
 func card(id: String) -> Dictionary:
@@ -94,6 +94,70 @@ func _cards() -> void:
 		check(who.hp < hp, el + " cast: hurts")
 
 
+func _run() -> void:
+	var s = Sim.new(2, "spear")
+	check(s.run and s.weapon.id == "spear" and s.hand.is_empty() and s.pending.kind == "pick", "a run: the spear, no cards, a pick first")
+	var places: Array = s.pending.of.map(func(o): return o.place)
+	check(places == Sim.RUN_PLACES, "one for each place", str(s.pending.of))
+	s.pending = {"kind": "pick", "of": [{"place": "weapon", "el": "ice"}, {"place": "dodge", "el": "wood"}, {"place": "spell", "el": "steel"}]}
+	s.choose("0")
+	check(s.weapon.el == "ice" and not s.weapon.big and s.pending.is_empty(), "ice on the weapon")
+	s.pending = {"kind": "pick", "of": [{"place": "weapon", "el": "ice"}], "fork": 0}
+	s.choose("0")
+	check(s.weapon.big and s.pending.kind == "fork", "ice again: bigger; then the way")
+	s.pending = {}
+	check(not s.cast(), "no spell yet")
+	s.spell.el = "steel"
+	check(not s.cast(), "nobody there")
+	var f = s.foes[-1]
+	f.awake = true
+	f.pos = s.hero.pos + Vector2i(0, -2)
+	f.from = f.pos
+	s._mark()
+	var hp: float = f.hp
+	check(s.cast() and f.hp < hp and s.charges == Sim.CHARGES - 1, "steel: knives into them, a charge gone")
+	s.charges = 0
+	check(not s.cast(), "none left")
+	s.weapon.big = false
+	f.hp = 999.0
+	s._struck(f)
+	s._struck(f)
+	check(f.frozen == 0, "two ice hits: cold")
+	s._struck(f)
+	check(f.frozen > 0, "the third: frozen")
+	s.weapon.el = "storm"
+	s._struck(f)
+	check(s.storm == 0, "storm on the weapon: no cloud")
+	s.weapon.el = "explosion"
+	s.events.clear()
+	s._struck(f)
+	s._struck(f)
+	var blew := func(): return s.events.any(func(e): return e.what == "blast")
+	check(not blew.call(), "two planted")
+	s._struck(f)
+	check(blew.call(), "the third goes off")
+	var stuck := []
+	for i in 10:
+		var t = Sim.new(i + 1, Sim.RUN_WEAPONS[i % Sim.RUN_WEAPONS.size()])
+		var luck := RandomNumberGenerator.new()
+		luck.seed = i
+		var picks := 0
+		while t.over == "" and t.ticks < 20 * 600:
+			if not t.pending.is_empty():
+				if t.pending.kind == "pick":
+					picks += 1
+				t.choose(str(luck.randi() % 3) if t.pending.kind == "pick" else ["left", "right"][luck.randi() % 2])
+			t.step()
+			t.events.clear()
+			if t.ticks % 40 == 0:
+				t.cast()
+		if t.over == "" or t.over == "win" and picks != 8:
+			stuck.append([i + 1, t.over, picks, t.hero.pos])
+		if "show" in OS.get_cmdline_user_args():
+			print("   -> run ", i + 1, " ", t.weapon.id, " ", t.over, " ", t.ticks / 20, "s picks ", picks, " ", t.weapon.el, "/", t.dodge.el, "/", t.spell.el)
+	check(stuck.is_empty(), "runs go to the end, picking on the way", str(stuck))
+
+
 func _walks() -> void:
 	var stuck := []
 	for how in ["none", "any"]:
@@ -149,3 +213,13 @@ func _screen() -> void:
 	g.back()
 	await frames(3)
 	check(g.mode == "fire", "back at the fire")
+	g.style = "run"
+	g.arm = "bow"
+	g._fresh()
+	g.set_out()
+	await frames(3)
+	check(g.sim.run and g.sim.weapon.id == "bow" and g.sim.pending.kind == "pick", "a run with the bow asks first")
+	g.answer("2")
+	await frames(3)
+	check(g.sim.pending.is_empty() and g.sim.spell.el != "", "the pick goes on the spell")
+	g.back()

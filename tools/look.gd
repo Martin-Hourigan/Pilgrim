@@ -46,12 +46,48 @@ func _go() -> void:
 	hold(2, g.card_rect(3).get_center())
 	await process_frame
 	await snap("1mix")
+	if a.size() > 2 and a[2] == "run":
+		g.back()
+		g.style = "run"
+		g.arm = "spear"
+		g._fresh()
+		for i in 3:
+			await process_frame
+		await snap("r0fire")
+		g.set_out()
+		for i in 20:
+			await process_frame
+		await snap("r1pick")
+		g.answer("0")
+		g.sim.dodge.el = "wood"
+		g.sim.spell.el = "steel"
+		Engine.time_scale = 2.0
+		var t0 := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t0 < 60000 and g.mode == "walk":
+			await process_frame
+			g.sim.hero.hp = maxf(g.sim.hero.hp, 50.0)
+			if not g.sim.pending.is_empty():
+				if g.sim.pending.kind == "pick" and not got.has("r3pick"):
+					await snap("r3pick")
+				g.answer("1" if g.sim.pending.kind == "pick" else "left")
+			if g.sim.fighting().size() >= 2 and not got.has("r2cast"):
+				Engine.time_scale = 1.0
+				g.sim.cast()
+				g._see()
+				for i in 5:
+					await process_frame
+				await snap("r2cast")
+				Engine.time_scale = 2.0
+			if got.has("r3pick") and got.has("r2cast"):
+				break
+		quit()
+		return
 	var five: Array = g.sim.hand
 	g.sim.hand = [{"id": "sword", "parts": ["wood", "steel"]}, card("steel"), {"id": "daggers", "parts": ["steel", "steel"]}, {"id": "greatsword", "parts": ["wood", "steel", "steel"]}, {"id": "bow", "parts": ["wood", "wood"]}]
 	hold(0, g.card_rect(1).get_center())
 	await process_frame
 	await snap("1make")
-	if a.size() > 2:
+	if a.size() > 2 and a[2] != "run":
 		quit()
 		return
 	g.sim.hand = five

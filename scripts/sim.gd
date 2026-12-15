@@ -44,6 +44,12 @@ const FOES := {
 		{"wind": 22, "hit": 3, "rest": 20, "dmg": 60, "reach": 3, "side": 0, "heavy": true},
 		{"wind": 16, "hit": 3, "rest": 16, "dmg": 38, "reach": 0, "side": 0, "ring": true}]},
 }
+## RUN: the weapon's picked at the fire and kept; what's picked on the way
+## goes on the weapon, the dodge or the spell for the whole walk.
+const RUN_WEAPONS := ["sword", "spear", "bow", "greatsword", "daggers", "club", "knife"]
+const RUN_PLACES := ["weapon", "dodge", "spell"]
+const RUN_ELS := ["fire", "ice", "lightning", "water", "explosion", "storm", "wood", "steel"]
+const CHARGES := 3
 const HP := 100.0
 const STAM := 100.0
 const FLASKS := 2
@@ -74,6 +80,9 @@ class One extends RefCounted:
 	var wet := 0
 	var cold := 0  # (slowed)
 	var frozen := 0  # (solid)
+	var root := 0  # (held where it stands)
+	var chill := 0  # (ice hits towards freezing)
+	var primed := 0  # (explosion hits planted)
 
 	func go(s: String, ticks: int) -> void:
 		state = s
@@ -123,10 +132,16 @@ var storm := 0  # ticks of it left
 var storm_big := false
 var guards := 0  # (blocks less rolls, so a hero with both uses both)
 var slain := 0
+var run := false
+var spell := {"el": "", "big": false}
+var charges := CHARGES
 
 
-func _init(seed_ := 1) -> void:
+func _init(seed_ := 1, arm := "") -> void:
 	luck.seed = seed_
+	run = arm != ""
+	if run:
+		weapon.id = arm
 	level = Level.new(luck)
 	hero = One.new()
 	hero.pos = level.hero
@@ -147,8 +162,11 @@ func _init(seed_ := 1) -> void:
 		foes.append(f)
 	deck = DECK.duplicate()
 	_shuffle(deck)
-	for i in 3:
-		_draw()
+	if run:
+		pending = {"kind": "pick", "of": offers()}
+	else:
+		for i in 3:
+			_draw()
 	_mark()
 	_spread()
 	events.append({"what": "say", "text": level._pick(luck, Level.SAID.start)})
@@ -159,7 +177,7 @@ func step() -> void:
 	if over != "" or not pending.is_empty():
 		return
 	ticks += 1
-	if hand.size() < HAND:
+	if hand.size() < HAND and not run:
 		draw_t -= 1
 		if draw_t <= 0:
 			_draw()
@@ -316,9 +334,40 @@ func _wear(slot: String) -> void:
 	events.append({"what": "worn", "slot": slot, "broke": broke, "pos": hero.pos})
 
 
-## Answer the question: the card wanted, or "left"/"right" at the fork.
+## Three to pick from, one for each place: a new one, or a bigger one of what's there.
+func offers() -> Array:
+	var out := []
+	for place in RUN_PLACES:
+		var on: Dictionary = {"weapon": weapon, "dodge": dodge, "spell": spell}[place]
+		var all := []
+		for el in RUN_ELS:
+			if not (place == "weapon" and el in MATERIALS) and not (on.el == el and on.big):
+				all.append(el)
+		out.append({"place": place, "el": all[luck.randi() % all.size()]})
+	return out
+
+
+## The spell, cast now; it takes a charge.
+func cast() -> bool:
+	if not run or charges <= 0 or spell.el == "" or over != "" or not pending.is_empty() or fighting().is_empty():
+		return false
+	charges -= 1
+	_cast(spell.el, spell.big)
+	events.append({"what": "played", "slot": "spell", "id": spell.el, "pos": hero.pos})
+	return true
+
+
+## Answer the question: the card wanted, "left"/"right" at the fork, or which pick.
 func choose(answer: String) -> void:
 	if pending.is_empty():
+		return
+	if pending.kind == "pick":
+		var o: Dictionary = pending.of[int(answer)]
+		var on: Dictionary = {"weapon": weapon, "dodge": dodge, "spell": spell}[o.place]
+		on.big = on.el == o.el
+		on.el = o.el
+		charges = mini(CHARGES, charges + 1)
+		pending = {"kind": "fork", "fork": pending.fork} if pending.has("fork") else {}
 		return
 	if pending.kind == "card":
 		deck.append(answer)  # (on top: it turns up next)
@@ -349,6 +398,7 @@ func _elements() -> void:
 		f.wet = maxi(0, f.wet - 1)
 		f.cold = maxi(0, f.cold - 1)
 		f.frozen = maxi(0, f.frozen - 1) if f.state == "stun" else 0
+		f.root = maxi(0, f.root - 1)
 		if f.burn > 0:
 			f.burn -= 1
 			if f.burn % 10 == 0:
@@ -365,6 +415,15 @@ func _elements() -> void:
 					"water":
 						f.wet = 80
 						f.burn = 0
+					"wood":
+						lays.erase(q)
+						f.root = 50 if l.big else 34
+						f.cold = 50
+					"steel":
+						lays.erase(q)
+						_harm(f, 16.0 if l.big else 11.0, "steel")
+						if f.state == "dead":
+							break
 					"ice":
 						lays.erase(q)
 						if f.size == 1:
@@ -432,6 +491,9 @@ func _touch(f: One, el: String, big: bool) -> void:
 	f.awake = true
 	match el:
 		"fire":
+			if f.root > 0:  # (the roots go up)
+				f.root = 0
+				_harm(f, 16.0 if big else 10.0, "fire")
 			if f.wet > 0:
 				f.wet = 0
 			else:
@@ -563,13 +625,28 @@ func _cast(el: String, big: bool) -> void:
 		"storm":
 			storm = 130
 			storm_big = true
+		"wood":
+			events.append({"what": "ball", "pos": at.pos, "who": at, "el": el, "r": r})
+			for f in _within(at.pos, r):
+				_harm(f, 6.0, "wood")
+				f.root = 130 if big else 90
+		"steel":  # (a fan of knives)
+			var d := _look(hero, at)
+			hero.dir = d
+			for f in fighting():
+				var v: Vector2i = f.pos + Vector2i.ONE * (f.size / 2) - hero.pos
+				var ahead := v.x * d.x + v.y * d.y
+				var side := absi(v.x * d.y - v.y * d.x)
+				if ahead > 0 and ahead <= (7 if big else 5) and side <= ahead:
+					events.append({"what": "ball", "pos": f.pos, "who": f, "el": "steel", "r": 0})
+					_harm(f, 30.0 if big else 20.0, "steel")
 
 
 ## A roll leaves something where it started.
 func _leave(p: Vector2i) -> void:
 	var big: bool = dodge.big
 	match dodge.el:
-		"fire", "ice":
+		"fire", "ice", "wood", "steel":
 			var on := [p]
 			if big:
 				for q in DIRS:
@@ -588,7 +665,8 @@ func _leave(p: Vector2i) -> void:
 		"explosion":
 			fuses.append({"at": p, "t": 7, "big": big})
 		"storm":
-			storm = maxi(storm, 50)
+			for f in _within(p, 3 if big else 2):
+				_zap(f, 12.0, 0, hero)
 	_wear("dodge")
 
 
@@ -790,7 +868,9 @@ func _land(a: One) -> void:
 		var eats: float = {"": 0.9, "wood": 0.55, "steel": 0.3}[shield.mat]
 		stam -= dmg * eats
 		guards += 1
-		if shield.el != "":
+		if shield.el == "storm":
+			_zap(a, 14.0 if shield.big else 10.0, 1)
+		elif shield.el != "":
 			_touch(a, shield.el, shield.big)
 			if shield.el == "ice":
 				_freeze(a, 20 if shield.big else 14)
@@ -865,10 +945,37 @@ func _hurt_foe(f: One, w: Dictionary) -> void:
 		_harm(f, dmg, "")
 		if f.state != "dead":
 			_knock(f, dmg * w.get("knock", 1.0))
-	if f.state != "dead":
-		_touch(f, weapon.el, weapon.big)
-	elif weapon.el == "explosion":  # (it still goes off)
-		_blast(f.pos, 1, 12.0)
+	_struck(f)
+
+
+## What's on the weapon, done to whoever it hit; only to them.
+func _struck(f: One) -> void:
+	var big: bool = weapon.big
+	if weapon.el == "explosion":  # (planted; the third sets them off, or their end)
+		f.primed += 1
+		if f.primed >= (2 if big else 3) or f.state == "dead":
+			f.primed = 0
+			_blast(f.pos, 2 if big else 1, 26.0)
+		return
+	if f.state == "dead":
+		return
+	match weapon.el:
+		"fire":
+			_touch(f, "fire", big)
+		"ice":
+			f.cold = 90 if big else 50
+			f.chill += 1
+			if f.wet > 0 or f.chill >= (2 if big else 3):
+				f.chill = 0
+				_freeze(f, 24 if big else 18)
+		"lightning":  # (stops what they were winding up)
+			if f.state in ["wind", "turn"]:
+				_stun(f, 16 if big else 10)
+			_zap(f, 8.0 if big else 5.0, 0)
+		"storm":  # (on to one other)
+			_zap(f, 12.0 if big else 8.0, 2 if big else 1)
+		"water":
+			_soak(f, 0)
 
 
 # ── The hero's own mind ──────────────────────────────────────────────────────
@@ -1072,7 +1179,13 @@ func _travel() -> void:
 				over = "win"
 				hero.dir = Vector2i(0, -1)
 				events.append({"what": "lit", "pos": level.to})
+			"walk":
+				if run and stop.get("pick", false):
+					pending = {"kind": "pick", "of": offers()}
 			"fork":
+				if run:
+					pending = {"kind": "pick", "of": offers(), "fork": stop.fork}
+					return
 				var all := (MATERIALS + ELEMENTS).duplicate()  # (a copy: the sum itself is shared)
 				_shuffle(all)
 				pending = {"kind": "card", "of": all.slice(0, 3), "fork": stop.fork}
@@ -1128,5 +1241,8 @@ func _foe(f: One) -> void:
 		go = _toward(f, good, true)
 	if go == Vector2i.ZERO or not fits(f, f.pos + go):
 		f.wait = 4
+		return
+	if f.root > 0:
+		f.wait = 2
 		return
 	_walk(f, go, f.def.walk)
