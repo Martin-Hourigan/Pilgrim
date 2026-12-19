@@ -33,7 +33,7 @@ def main():
     if len(sys.argv) < 2 or not re.fullmatch(r"\d+(\.\d+)*", sys.argv[1]):
         sys.exit(__doc__)
     version = sys.argv[1]
-    notes = sys.argv[2] if len(sys.argv) > 2 else f"Pilgrim {version}"
+    notes = sys.argv[2] if len(sys.argv) > 2 else f"Cohort {version}"
 
     edit("project.godot", r'^config/version=".*"$', f'config/version="{version}"')
     edit("export_presets.cfg", r'^version/name=".*"$', f'version/name="{version}"')
@@ -50,7 +50,7 @@ def main():
     trailer = os.environ.get("COMMIT_TRAILER", "")
     run("git", "commit", "-m", f"Release v{version}\n\n{notes}" + (f"\n\n{trailer}" if trailer else ""))
     run("git", "push")
-    run("gh", "release", "create", f"v{version}", APK, "--title", f"Pilgrim {version}", "--notes", notes)
+    run("gh", "release", "create", f"v{version}", APK, "--title", f"Cohort {version}", "--notes", notes)
 
 
 if __name__ == "__main__":

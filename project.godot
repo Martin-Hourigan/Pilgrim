@@ -4,8 +4,8 @@ config_version=5
 
 [application]
 
-config/name="Pilgrim"
-config/description="Send a hero from one bonfire to the next. They fight; you play cards onto them as they go, and pick the way."
+config/name="Cohort"
+config/description="Lead an army through a dungeon, a step and a turn at a time."
 config/version="0.4"
 run/main_scene="res://scenes/main.tscn"
 config/icon="res://icon.png"

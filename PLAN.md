@@ -1,61 +1,30 @@
-# PILGRIM (placeholder name)
+# COHORT (placeholder name)
 
-A souls-like you watch, and help with cards. The hero walks from one bonfire to the next and fights by themselves.
-You never control them: you play cards onto them while they go, and pick the way at forks.
+A rogue-style dungeon crawl on a grid, with the turning and stepping of a first-person crawler, but you lead an army
+(Patapon-sized, not 1 or 4) and see it from above and behind.
 
-## Cards (agreed)
-- Draw a card every few seconds, up to 5 in hand; a full hand stops the draw. The fight never slows, even with a card held.
-- Two sorts of card. MATERIALS: wood, steel. ELEMENTS: fire, ice, lightning.
-- Four places to put them: WEAPON, SHIELD, DODGE, SPELL.
-- Weapons are made IN THE HAND: wood + steel = sword, 2 wood + steel = spear, wood + 2 steel = greatsword, 2 wood = bow,
-  2 steel = twin daggers. Put on by itself, a wood is a wooden club and a steel is a dagger.
-- A weapon put on the hero REPLACES the one there; nothing adds to or mends the one they're holding.
-- A made weapon lasts so many hits. The element stays on when the weapon changes, and doesn't make it last longer.
-  When it breaks, the element goes too and they're back to the old sword, which never breaks.
-- An element put on something REPLACES the one there. Combining happens IN THE HAND:
-  fire + ice = water, fire + lightning = explosion, ice + lightning = storm, two the same = a bigger one.
-- One combination deep for now. (Later: water + fire = steam, and so on.)
-- Wet things: lightning spreads between them, ice freezes them solid.
-- Spell casts the moment it's dropped.
-- Random path each walk, two forks, a new card from 3 at each, then the Gate Warden.
+## First pass (built)
+- Grid dungeon of rooms and one-cell corridors, a new one each floor; stairs down in the room furthest away.
+- Six moves as in a grid crawler: turn left/right, forward, back, step left/right, plus WAIT. Keys Q E W S A D, Space.
+- The army is a column: the front rank leads, the others follow in its footsteps, one rank to a cell.
+- Turn-based: each step, strafe, back-up or wait is a turn. After it, everyone who can reach a foe hits it, then foes act.
+- Camera above and behind the front rank, turning with it. Map of what's been seen, turned so ahead is up.
+- No progression beyond going deeper; the run ends when the whole army has fallen.
 
-## RUN mode (second mode, chosen at the fire; CARDS kept as it was)
-- Like Hades: the weapon is picked at the fire and kept for the walk; enchantments are kept for the whole walk.
-- Enchantments go on the ATTACK (weapon), the DODGE or the SPELL. On the weapon they only change what happens to
-  whoever is hit; the big effects are the spells' (storm arrows don't call a cloud).
-- Steel's spell is a fan of knives. You cast the spell yourself, with a limited number of charges.
-
-| | Weapon | Spell |
-|---|---|---|
-| Fire | sets them alight | fireball on a group |
-| Ice | slows; third hit freezes | freezes a group |
-| Lightning | stops the blow they're winding up | bolt that jumps |
-| Water | soaks them | wave that pushes back |
-| Explosion | plants; third hit sets it off | big blast |
-| Storm | sparks on to one other | storm cloud |
-| Wood | (none) | roots hold a group; fire burns roots for more |
-| Steel | (none) | fan of knives |
-
-### RUN: my calls, to check
-- A pick of 3 at the start, after each room and at each fork (8 a walk): one for the weapon, one for the dodge, one for the spell.
-- A new one replaces what's on that place; the same one again makes it bigger.
-- Spell: 3 charges, tap to cast; one comes back with each pick.
-- Shield gone in RUN; weapons that block still block.
-- Dodge with wood leaves brambles that hold whoever steps in; with steel, spikes that hurt them. Storm dodge shocks everyone near.
-- Weapons to pick: sword, spear, bow, greatsword, twin daggers, wooden club, dagger.
-- The new weapon effects (and storm shield/dodge) apply in CARDS too.
-
-## Assumptions to check
-- The replaced weapon is simply gone (its cards went round when it was played).
-- Three materials at most in a weapon, joined in any order (a bow card + a steel = a spear card).
-- A single wood or steel can still go on the shield (it blocks better); a made weapon can't.
-- Materials can't go on the dodge or the spell.
-- An element on the old sword lasts 10 hits. Shield: 6 blocks (8 with a material). Dodge: 4 rolls.
-- What's loaded changes how they fight: a loaded shield makes them block more, a loaded dodge makes them roll more.
-- One way at a fork is harder and has a flask lying in it.
-- Starting deck: 3 wood, 3 steel, 2 fire, 2 ice, 2 lightning. Played cards go back round.
-- The weapon pick at the fire (v0.1) is gone; everyone starts with the old sword.
+## My calls, to check
+- Name COHORT is a placeholder. (The repo, APK and app ID are still Pilgrim's so phones keep updating.)
+- Three soldiers to a rank. Start: 4 swords, 3 spears, 2 bows (3 ranks). At most 30.
+- Ranks sort themselves: swords in front, spears next, bows at the back.
+- Swords hit next to them; spears also hit two cells off in a straight line (over the rank in front); bows shoot the
+  nearest foe in sight up to 5 cells. Swords take half damage (shields).
+- Turning costs no turn.
+- Walking forward into your own column turns the whole army round, with the swords going to the new front.
+- Backing up retraces the way you came, still facing on.
+- Foes: rat, skeleton, goblin archer (shoots 4 cells), brute (every other turn, hits two). Tougher each floor.
+- Cages in some rooms: walk the front rank in and 1-3 soldiers of one kind join.
+- Taking the stairs heals everyone a quarter.
+- Foes attack whichever rank is next to them, so a column strung out through a room can be hit from the side.
 
 ## Code
-scripts/level.gd builds the path; sim.gd the walk and the cards (no drawing, 20 ticks a second); view.gd the picture;
-art.gd the sprites and icons; main.gd pages, hand and dragging. tests/walk.gd; tools/look.gd takes pictures.
+scripts/dungeon.gd makes a floor; sim.gd the turns (no drawing); view.gd the 3D picture; main.gd menu, buttons, HUD.
+tests/crawl.gd; tools/look.gd takes pictures. update.gd / updater.gd: phone updates.

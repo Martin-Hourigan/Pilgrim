@@ -19,12 +19,12 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GODOT = os.environ.get("GODOT", r"C:\Users\Martin\Programming\Projects\Games\Godot\Godot_v4.5.1-stable_mono_win64"
     r"\Godot_v4.5.1-stable_mono_win64\Godot_v4.5.1-stable_mono_win64_console.exe")
-SUITES = ["walk"]
-LIMIT = {"walk": 180}
+SUITES = ["crawl"]
+LIMIT = {"crawl": 120}
 RULES = [
-    ("scripts/*.gd", ["walk"]),
-    ("scenes/*.tscn", ["walk"]),
-    ("tests/*.gd", ["walk"]),
+    ("scripts/*.gd", ["crawl"]),
+    ("scenes/*.tscn", ["crawl"]),
+    ("tests/*.gd", ["crawl"]),
 ]
 
 

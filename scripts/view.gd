@@ -1,559 +1,427 @@
-extends Node2D
-## The walk as a picture: small pixels, everyone on their tile, looking one of
-## four ways. Reads the sim and what just happened; changes nothing in it.
+extends Node3D
+## The picture: the floor in 3D, from above and behind the army, turning
+## with it. Soldiers and foes are little figures built from boxes; they ease
+## to where the turns put them.
 
 const Sim = preload("res://scripts/sim.gd")
-const Art = preload("res://scripts/art.gd")
-const T := 16
+const T := 2.0  # metres to a cell
+const WALL := 1.5
+const GAP := 0.62  # between soldiers in a rank
+const KIND_COLOR := {"sword": Color("b8463a"), "spear": Color("3f6fb8"), "bow": Color("4f8a43")}
 
-var sim = null  # (the walk shown)
-var part := 0.0  # how far into the tick we are, 0-1
-var view := Vector2(216, 400)  # the picture's size
-var lean := Vector2.ZERO  # how far off centre the hero is kept (the HUD's in the way)
-var resting := true  # sat at the fire
-var cam := Vector2.ZERO
-var shake := 0.0
+var sim
+var cam: Camera3D
+var torch: OmniLight3D
+var world: Node3D  # (this floor's walls and ground)
+var walls: MultiMeshInstance3D
+var ground: MultiMeshInstance3D
+var wall_ix := {}  # cell -> instance
+var ground_ix := {}
+var bodies := {}  # man or foe -> {node, to, face, lunge, t}
+var cage_nodes := {}  # cage dict -> node
+var stairs_node: Node3D
+var bits: Array = []  # {node, from, to, t, len}: arrows and numbers
+var yaw := 0.0
 var time := 0.0
-var bits: Array = []  # sparks and such: {pos, vel, t, color, fall}
-var slashes: Array = []  # {tiles, t, color, dir}
-var words: Array = []  # numbers floating up: {pos, text, t, color}
-var flash := {}  # who -> seconds left white
-var bodies: Array = []  # the fallen: {who, pos, t}
-var lit := 0.0  # the far fire catching
-var bolts: Array = []  # {a, b, t}: lightning, jagged afresh each frame
-var balls: Array = []  # {a, b, t, len, el}: a spell on its way
-var rings: Array = []  # {pos, r, t, len, color}: a blast or a wave going out
-var looks: Dictionary
-var ground: ImageTexture
-var dark: ColorRect
-var flask: Texture2D
-var rng := RandomNumberGenerator.new()
+var shake := 0.0
+var _mats := {}
+var _shown_floor = null
 
 
 func _ready() -> void:
-	looks = Art.make()
-	flask = Art.icons().flask
-	dark = ColorRect.new()
-	dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var m := ShaderMaterial.new()
-	m.shader = preload("res://scripts/dark.gdshader")
-	dark.material = m
-	add_child(dark)
+	var env := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color("07070c")
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color("5a5f80")
+	e.ambient_light_energy = 0.55
+	e.fog_enabled = true
+	e.fog_light_color = Color("07070c")
+	e.fog_density = 0.035
+	env.environment = e
+	add_child(env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-60, 30, 0)
+	sun.light_energy = 0.35
+	sun.light_color = Color("8f9ccc")
+	add_child(sun)
+	cam = Camera3D.new()
+	cam.fov = 60
+	add_child(cam)
+	torch = OmniLight3D.new()
+	torch.light_color = Color("ffbf73")
+	torch.light_energy = 2.2
+	torch.omni_range = 13.0
+	torch.omni_attenuation = 0.9
+	add_child(torch)
 
 
-func start(s) -> void:
-	sim = s
-	ground = ImageTexture.create_from_image(Art.ground(s.level.map, s.level.hall))
-	for a in [bits, slashes, words, bodies, bolts, balls, rings]:
-		a.clear()
-	flash.clear()
-	lit = 0.0
-	cam = _want()
+func mat(c: Color) -> StandardMaterial3D:
+	var k := c.to_html()
+	if not _mats.has(k):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = c
+		m.roughness = 1.0
+		_mats[k] = m
+	return _mats[k]
 
 
-func at(a) -> Vector2:  # (the middle of them, in pixels)
-	var p := Vector2(a.pos)
-	if a.state in ["walk", "roll", "shoved"]:
-		p = Vector2(a.from).lerp(p, clampf(1.0 - (a.t - part) / float(a.len), 0.0, 1.0))
-	return (p + Vector2.ONE * a.size * 0.5) * T
+static func w(p: Vector2i) -> Vector3:
+	return Vector3(p.x * T, 0, p.y * T)
 
 
-func _want() -> Vector2:
-	return at(sim.hero) - view * 0.5 - lean
+static func yaw_of(d: Vector2) -> float:
+	return atan2(-d.x, -d.y)
+
+
+# ── A floor ──────────────────────────────────────────────────────────────────
+
+func start(sim_) -> void:
+	sim = sim_
+	_build()
+	_snap()
+
+
+func _build() -> void:
+	_shown_floor = sim.floor_
+	if world != null:
+		world.queue_free()
+	for b in bodies.values():
+		if is_instance_valid(b.node):
+			b.node.queue_free()
+	bodies.clear()
+	cage_nodes.clear()
+	wall_ix.clear()
+	ground_ix.clear()
+	world = Node3D.new()
+	add_child(world)
+	var f = sim.floor_
+	var wall_cells := []
+	var ground_cells := []
+	for y in f.H:
+		for x in f.W:
+			var p := Vector2i(x, y)
+			if not f.wall(p):
+				ground_cells.append(p)
+				continue
+			for d in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+				if not f.wall(p + d):
+					wall_cells.append(p)
+					break
+	walls = _many(BoxMesh.new(), Vector3(T, WALL, T), wall_cells, wall_ix, WALL / 2, Color("6d6470"), 0.12)
+	ground = _many(BoxMesh.new(), Vector3(T * 0.98, 0.1, T * 0.98), ground_cells, ground_ix, -0.05, Color("4a4340"), 0.1)
+	stairs_node = Node3D.new()
+	for i in 4:
+		var s := _box(Vector3(T * 0.8 - i * 0.18, 0.08, T * 0.8 - i * 0.18), Color("15121a").lerp(Color("3a3340"), i / 4.0))
+		s.position.y = 0.02 + i * 0.07
+		stairs_node.add_child(s)
+	var hole := _box(Vector3(T * 0.32, 0.1, T * 0.32), Color("000000"))
+	hole.position.y = 0.3
+	stairs_node.add_child(hole)
+	var glow := OmniLight3D.new()
+	glow.light_color = Color("9a8cff")
+	glow.light_energy = 1.2
+	glow.omni_range = 4.0
+	glow.position.y = 0.8
+	stairs_node.add_child(glow)
+	stairs_node.position = w(f.stairs)
+	world.add_child(stairs_node)
+	for c in sim.cages:
+		var n := Node3D.new()
+		for k in 8:  # (bars)
+			var a := k * TAU / 8.0
+			var b := _box(Vector3(0.06, 1.1, 0.06), Color("8c8a92"))
+			b.position = Vector3(cos(a) * 0.75, 0.55, sin(a) * 0.75)
+			n.add_child(b)
+		var top := _box(Vector3(1.6, 0.08, 1.6), Color("5c5a62"))
+		top.position.y = 1.12
+		n.add_child(top)
+		for i in c.count:
+			var m := man(c.kind)
+			m.position = Vector3((i - (c.count - 1) / 2.0) * 0.45, 0, 0)
+			m.rotation.y = PI
+			n.add_child(m)
+		n.position = w(c.at)
+		world.add_child(n)
+		cage_nodes[c] = n
+	_fog()
+
+
+func _many(mesh: BoxMesh, size: Vector3, cells: Array, ix: Dictionary, y: float, c: Color, vary: float) -> MultiMeshInstance3D:
+	mesh.size = size
+	var m := mat(c).duplicate() as StandardMaterial3D
+	m.vertex_color_use_as_albedo = true
+	m.albedo_color = Color.WHITE
+	mesh.material = m
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = cells.size()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in cells.size():
+		ix[cells[i]] = i
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), w(cells[i]) + Vector3(0, y, 0)))
+		var k := rng.randf_range(-vary, vary)
+		mm.set_instance_color(i, Color(c.r + k, c.g + k, c.b + k))
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = mm
+	world.add_child(node)
+	return node
+
+
+## Only what's been seen is there.
+func _fog() -> void:
+	for p in sim.seen:
+		for pair in [[walls, wall_ix, WALL / 2], [ground, ground_ix, -0.05]]:
+			var ix: Dictionary = pair[1]
+			if ix.has(p):
+				(pair[0] as MultiMeshInstance3D).multimesh.set_instance_transform(ix[p], Transform3D(Basis(), w(p) + Vector3(0, pair[2], 0)))
+	stairs_node.visible = sim.seen.has(sim.floor_.stairs)
+	for c in cage_nodes:
+		cage_nodes[c].visible = sim.seen.has(c.at)
+
+
+func _box(size: Vector3, c: Color) -> MeshInstance3D:
+	var b := BoxMesh.new()
+	b.size = size
+	b.material = mat(c)
+	var n := MeshInstance3D.new()
+	n.mesh = b
+	return n
+
+
+func _put(parent: Node3D, size: Vector3, c: Color, at: Vector3, rot := Vector3.ZERO) -> MeshInstance3D:
+	var b := _box(size, c)
+	b.position = at
+	b.rotation = rot
+	parent.add_child(b)
+	return b
+
+
+## A soldier, facing -Z.
+func man(kind: String) -> Node3D:
+	var n := Node3D.new()
+	var c: Color = KIND_COLOR[kind]
+	_put(n, Vector3(0.09, 0.26, 0.1), Color("3b3029"), Vector3(-0.07, 0.13, 0))
+	_put(n, Vector3(0.09, 0.26, 0.1), Color("3b3029"), Vector3(0.07, 0.13, 0))
+	_put(n, Vector3(0.3, 0.32, 0.2), c, Vector3(0, 0.42, 0))
+	_put(n, Vector3(0.2, 0.2, 0.2), Color("e0b48c"), Vector3(0, 0.7, 0))
+	_put(n, Vector3(0.24, 0.09, 0.24), c.darkened(0.35), Vector3(0, 0.82, 0))
+	match kind:
+		"sword":
+			_put(n, Vector3(0.05, 0.05, 0.5), Color("d7dbe2"), Vector3(0.2, 0.45, -0.22))
+			_put(n, Vector3(0.3, 0.36, 0.06), Color("8a5a30"), Vector3(-0.2, 0.42, -0.1))
+		"spear":
+			_put(n, Vector3(0.04, 0.04, 1.3), Color("a07850"), Vector3(0.19, 0.5, -0.35), Vector3(0.25, 0, 0))
+			_put(n, Vector3(0.07, 0.07, 0.16), Color("d7dbe2"), Vector3(0.19, 0.67, -1.0), Vector3(0.25, 0, 0))
+		"bow":
+			for k in 3:
+				_put(n, Vector3(0.04, 0.22, 0.04), Color("8a5a30"), Vector3(-0.2, 0.3 + k * 0.17, -0.15 - (0.06 if k == 1 else 0.0)), Vector3(0.5 * (k - 1), 0, 0))
+	return n
+
+
+## A foe, facing -Z.
+func foe(kind: String) -> Node3D:
+	var n := Node3D.new()
+	match kind:
+		"r":
+			_put(n, Vector3(0.34, 0.26, 0.6), Color("6b6460"), Vector3(0, 0.15, 0))
+			_put(n, Vector3(0.22, 0.2, 0.24), Color("7d7672"), Vector3(0, 0.2, -0.38))
+			_put(n, Vector3(0.05, 0.05, 0.5), Color("c99a9a"), Vector3(0, 0.12, 0.5))
+			_put(n, Vector3(0.05, 0.05, 0.05), Color("ff4a3a"), Vector3(0.07, 0.26, -0.5))
+		"s":
+			_put(n, Vector3(0.07, 0.36, 0.07), Color("d8d2c0"), Vector3(-0.08, 0.18, 0))
+			_put(n, Vector3(0.07, 0.36, 0.07), Color("d8d2c0"), Vector3(0.08, 0.18, 0))
+			_put(n, Vector3(0.28, 0.34, 0.12), Color("cfc8b4"), Vector3(0, 0.55, 0))
+			_put(n, Vector3(0.22, 0.22, 0.22), Color("ece6d4"), Vector3(0, 0.86, 0))
+			_put(n, Vector3(0.05, 0.05, 0.05), Color("1a1418"), Vector3(-0.05, 0.88, -0.11))
+			_put(n, Vector3(0.05, 0.05, 0.05), Color("1a1418"), Vector3(0.05, 0.88, -0.11))
+			_put(n, Vector3(0.05, 0.05, 0.55), Color("8d8a80"), Vector3(0.22, 0.55, -0.25))
+		"a":
+			_put(n, Vector3(0.24, 0.26, 0.18), Color("5c8a3a"), Vector3(0, 0.3, 0))
+			_put(n, Vector3(0.22, 0.2, 0.2), Color("7fae4a"), Vector3(0, 0.55, 0))
+			_put(n, Vector3(0.26, 0.05, 0.05), Color("7fae4a"), Vector3(0, 0.6, 0))
+			for k in 3:
+				_put(n, Vector3(0.04, 0.2, 0.04), Color("6b4a2a"), Vector3(-0.17, 0.22 + k * 0.15, -0.12 - (0.05 if k == 1 else 0.0)), Vector3(0.5 * (k - 1), 0, 0))
+		"b":
+			_put(n, Vector3(0.22, 0.5, 0.24), Color("4a2f2a"), Vector3(-0.17, 0.25, 0))
+			_put(n, Vector3(0.22, 0.5, 0.24), Color("4a2f2a"), Vector3(0.17, 0.25, 0))
+			_put(n, Vector3(0.75, 0.6, 0.45), Color("8a3a30"), Vector3(0, 0.8, 0))
+			_put(n, Vector3(0.3, 0.3, 0.3), Color("a85a48"), Vector3(0, 1.22, -0.05))
+			_put(n, Vector3(0.12, 0.12, 0.9), Color("5a4030"), Vector3(0.48, 0.9, -0.35))
+			_put(n, Vector3(0.26, 0.26, 0.3), Color("5c5a62"), Vector3(0.48, 0.9, -0.8))
+	return n
+
+
+# ── Where things go ──────────────────────────────────────────────────────────
+
+func _places() -> Dictionary:
+	var out := {}  # body -> [position, facing yaw]
+	for i in sim.ranks.size():
+		var c: Vector2i = sim.at(i)
+		var d: Vector2 = Vector2(sim.facing(i))
+		var side := Vector2(-d.y, d.x)
+		var row: Array = sim.ranks[i]
+		var stacked: bool = i > 0 and c == sim.at(i - 1)
+		var back := 0.0
+		if stacked:  # (waiting their turn, squeezed behind)
+			var k: int = i
+			while k > 0 and sim.at(k - 1) == c:
+				k -= 1
+			back = (i - k) * 0.35
+		for j in row.size():
+			var o: Vector2 = side * (j - (row.size() - 1) / 2.0) * GAP - d * back
+			out[row[j]] = [w(c) + Vector3(o.x, 0, o.y), yaw_of(d)]
+	for f in sim.foes:
+		var to: Vector2 = Vector2(_nearest_army(f.pos) - f.pos)
+		out[f] = [w(f.pos), yaw_of(to) if to != Vector2.ZERO else PI]
+	return out
+
+
+func _nearest_army(p: Vector2i) -> Vector2i:
+	var best: Vector2i = sim.trail[0]
+	for i in sim.ranks.size():
+		var c: Vector2i = sim.at(i)
+		if absi(c.x - p.x) + absi(c.y - p.y) < absi(best.x - p.x) + absi(best.y - p.y):
+			best = c
+	return best
+
+
+func _snap() -> void:
+	refresh()
+	for b in bodies.values():
+		b.node.position = b.to
+		b.node.rotation.y = b.face
+	yaw = yaw_of(Vector2(Sim.DIRS[sim.dir]))
+	_aim(1.0)
+
+
+## After a turn: new places for everyone, new bodies for new faces.
+func refresh() -> void:
+	if sim.floor_ != _shown_floor:
+		_build()
+	var places := _places()
+	for who in places:
+		if not bodies.has(who):
+			var n: Node3D = man(who.kind) if who is Sim.Man else foe(who.kind)
+			n.set_meta("size", 1.3 if who is Sim.Man else 1.5)
+			add_child(n)
+			n.position = places[who][0]
+			n.rotation.y = places[who][1]
+			bodies[who] = {"node": n, "to": places[who][0], "face": places[who][1], "lunge": Vector3.ZERO, "t": 0.0, "dying": -1.0}
+		var b: Dictionary = bodies[who]
+		b.to = places[who][0]
+		b.face = places[who][1]
+	for who in bodies.keys():
+		if not places.has(who) and bodies[who].dying < 0.0:
+			bodies[who].dying = 0.6
+	for f in sim.foes:
+		if bodies.has(f):
+			bodies[f].node.visible = sim.now_seen.has(f.pos)
+	_fog()
+
+
+func saw(e: Dictionary) -> void:
+	match e.what:
+		"hit", "hurt":
+			if bodies.has(e.by):
+				var d: Vector3 = (w(e.to) - w(e.from)).normalized()
+				bodies[e.by].lunge = d * 0.35
+				bodies[e.by].t = 0.16
+			if e.what == "hit" and e.kind == "bow" or e.what == "hurt" and e.shot:
+				_arrow(bodies[e.by].node.position + Vector3(0, 0.5, 0) if bodies.has(e.by) else w(e.from), w(e.to) + Vector3(0, 0.5, 0))
+			if bodies.has(e.who):
+				_number(bodies[e.who].node.position + Vector3(0, 1.1, 0), str(e.dmg), Color("ffe9b8") if e.what == "hit" else Color("ff6a55"))
+				bodies[e.who].t = maxf(bodies[e.who].t, 0.0)
+				bodies[e.who]["flash"] = 0.15
+			if e.what == "hurt":
+				shake = maxf(shake, 0.12)
+		"bump":
+			shake = maxf(shake, 0.08)
+
+
+func _arrow(a: Vector3, b: Vector3) -> void:
+	var n := _box(Vector3(0.04, 0.04, 0.45), Color("e8dcc0"))
+	add_child(n)
+	n.position = a
+	if a.distance_to(b) > 0.01:
+		n.look_at_from_position(a, b, Vector3.UP)
+	bits.append({"node": n, "from": a, "to": b, "t": 0.18, "len": 0.18})
+
+
+func _number(at: Vector3, t: String, c: Color) -> void:
+	var l := Label3D.new()
+	l.text = t
+	l.modulate = c
+	l.outline_modulate = Color(0, 0, 0, 0.8)
+	l.font_size = 64
+	l.outline_size = 14
+	l.pixel_size = 0.006
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	add_child(l)
+	l.position = at
+	bits.append({"node": l, "from": at, "to": at + Vector3(0, 0.8, 0), "t": 0.7, "len": 0.7})
 
 
 func advance(dt: float) -> void:
 	time += dt
-	cam = cam.lerp(_want(), 1.0 - exp(-7.0 * dt))
-	shake = maxf(0.0, shake - dt * 14.0)
-	for b in bits:
-		b.t -= dt
-		b.pos += b.vel * dt
-		b.vel.y += b.fall * dt
-	for a in [slashes, bolts, balls, rings]:
-		for s in a:
-			s.t -= dt
-	for w in words:
-		w.t -= dt
-		w.pos.y -= 18.0 * dt
-	for b in bodies:
-		b.t += dt
-	for k in flash.keys():
-		flash[k] -= dt
-		if flash[k] <= 0.0:
-			flash.erase(k)
-	bits = bits.filter(func(b): return b.t > 0.0)
-	slashes = slashes.filter(func(b): return b.t > 0.0)
-	bolts = bolts.filter(func(b): return b.t > 0.0)
-	rings = rings.filter(func(b): return b.t > 0.0)
-	for b in balls:
-		if b.t <= 0.0:
-			_burst(b.b, b.r, b.el)
-	balls = balls.filter(func(b): return b.t > 0.0)
-	words = words.filter(func(b): return b.t > 0.0)
-	for f in [sim.level.from, sim.level.to]:  # embers
-		if (f == sim.level.from or lit > 0.0) and rng.randf() < dt * 9.0:
-			_bit(_mid(f) + Vector2(rng.randf_range(-3, 3), -4), Vector2(rng.randf_range(-5, 5), rng.randf_range(-26, -14)), 0.9, Color("ffb04a"), 0.0)
-	for f in sim.foes:
-		if f.state != "dead" and f.awake:
-			var w: float = 4.0 * f.size
-			if f.burn > 0 and rng.randf() < dt * 22.0:
-				_bit(at(f) + Vector2(rng.randf_range(-w, w), rng.randf_range(-w, w)), Vector2(0, rng.randf_range(-34, -16)), 0.5, Art.EL.fire[rng.randi() % 2], 0.0)
-			if f.wet > 0 and rng.randf() < dt * 9.0:
-				_bit(at(f) + Vector2(rng.randf_range(-w, w), 0), Vector2(0, 20), 0.3, Art.EL.water[1], 60.0)
-	var h := at(sim.hero)
-	if not resting:
-		for on in [sim.weapon, sim.dodge, sim.shield, sim.spell]:  # (whatever's loaded sheds a little of it)
-			if on.el != "" and rng.randf() < dt * 7.0:
-				_bit(h + Vector2(rng.randf_range(-6, 6), rng.randf_range(-5, 6)), Vector2(rng.randf_range(-4, 4), -14), 0.45, Art.EL[on.el][rng.randi() % 2], 0.0)
-	if sim.over == "win":
-		lit = minf(1.0, lit + dt * 0.8)
-	queue_redraw()
+	var k := 1.0 - exp(-14.0 * dt)
+	for who in bodies.keys():
+		var b: Dictionary = bodies[who]
+		var n: Node3D = b.node
+		if b.dying >= 0.0:
+			b.dying -= dt
+			n.rotation.x = lerpf(n.rotation.x, -PI / 2 if who is Sim.Man else PI / 2, k)
+			n.position.y -= dt * 0.4
+			if b.dying <= 0.0:
+				n.queue_free()
+				bodies.erase(who)
+			continue
+		b.t = maxf(0.0, b.t - dt)
+		var lunge: Vector3 = b.lunge * sin(b.t / 0.16 * PI) if b.t > 0.0 else Vector3.ZERO
+		var base: Vector3 = n.position - n.get_meta("lunge", Vector3.ZERO)
+		base = base.lerp(b.to, k)
+		n.set_meta("lunge", lunge)
+		n.position = base + lunge
+		n.rotation.y = lerp_angle(n.rotation.y, b.face, k)
+		var fl: float = b.get("flash", 0.0)
+		if fl > 0.0:
+			b.flash = fl - dt
+		n.scale = Vector3.ONE * float(n.get_meta("size", 1.0)) * (1.0 + 0.25 * maxf(0.0, fl) / 0.15)
+	for x in bits.duplicate():
+		x.t -= dt
+		var q: float = 1.0 - x.t / x.len
+		x.node.position = (x.from as Vector3).lerp(x.to, q)
+		if x.node is Label3D:
+			x.node.modulate.a = clampf(x.t * 3.0, 0.0, 1.0)
+		if x.t <= 0.0:
+			x.node.queue_free()
+			bits.erase(x)
+	shake = maxf(0.0, shake - dt)
+	yaw = lerp_angle(yaw, yaw_of(Vector2(Sim.DIRS[sim.dir])), 1.0 - exp(-12.0 * dt))
+	_aim(1.0 - exp(-10.0 * dt))
 
 
-func _bit(pos: Vector2, vel: Vector2, t: float, color: Color, fall := 120.0) -> void:
-	if bits.size() < 160:
-		bits.append({"pos": pos, "vel": vel, "t": t, "color": color, "fall": fall})
+var _focus := Vector3.ZERO
 
 
-func _spray(pos: Vector2, n: int, color: Color, speed := 50.0) -> void:
-	for i in n:
-		_bit(pos, Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.3, 1.0) * speed, rng.randf_range(0.2, 0.5), color)
-
-
-func _mid(p: Vector2i) -> Vector2:
-	return (Vector2(p) + Vector2(0.5, 0.5)) * T
-
-
-func _burst(p: Vector2, r: int, el: String) -> void:
-	_spray(p, 16 + r * 10, Art.EL[el][0], 70.0 + r * 25.0)
-	_spray(p, 8, Art.EL[el][1], 50.0)
-	if r > 0:
-		rings.append({"pos": p, "r": (r + 0.5) * T, "t": 0.28, "len": 0.28, "color": Art.EL[el][1]})
-
-
-## Something that just happened, to show.
-func saw(e: Dictionary) -> void:
-	var p := _mid(e.get("pos", Vector2i.ZERO))
-	match e.what:
-		"swing":
-			slashes.append({"tiles": e.tiles, "t": 0.14, "len": 0.14, "dir": e.who.dir, "mine": e.who == sim.hero, "el": e.el, "bow": e.who.blow.get("bow", false) or e.who.blow.get("arrow", false)})
-			if e.who.size > 1:
-				shake = 3.0
-				for q in e.tiles:
-					_spray(_mid(q), 3, Color("8a8577"), 40.0)
-		"cut":
-			flash[e.who] = 0.08
-			var q := at(e.who)
-			_spray(q, 5, Color("c9423c") if e.el == "" else Art.EL[e.el][1])
-			words.append({"pos": q + Vector2(rng.randf_range(-4, 4), -12 * e.who.size), "text": str(e.dmg), "t": 0.6, "color": Color("ffe9b8") if e.el == "" else Art.EL[e.el][1]})
-		"hurt":
-			flash[sim.hero] = 0.12
-			shake = 4.0
-			_spray(p, 9, Color("e0483c"), 70.0)
-			words.append({"pos": p + Vector2(0, -12), "text": str(e.dmg), "t": 0.8, "color": Color("ff6a55")})
-		"block", "break":
-			_spray(p + Vector2(e.dir) * 7.0, 14 if e.what == "break" else 7, Color("ffe08a"), 80.0)
-			shake = maxf(shake, 2.5 if e.what == "break" else 1.0)
-		"die":
-			bodies.append({"who": e.who.kind, "pos": at(e.who), "size": e.who.size, "t": 0.0})
-			_spray(at(e.who), 14 * e.who.size, Color("b9b2c9"), 55.0)
-			if e.who.size > 1:
-				shake = 7.0
-		"heal":
-			for i in 12:
-				_bit(p + Vector2(rng.randf_range(-6, 6), rng.randf_range(-4, 6)), Vector2(0, rng.randf_range(-40, -15)), 0.7, Color("ffcf5c"), 0.0)
-		"flask":
-			_spray(p, 14, Color("ffcf5c"))
-		"bolt":
-			var a: Vector2 = at(e.from) if e.from != null else at(e.who) + Vector2(0, -60)
-			bolts.append({"a": a, "b": at(e.who), "t": 0.2})
-		"strike":
-			shake = maxf(shake, 1.5)
-		"ball":
-			balls.append({"a": at(sim.hero), "b": at(e.who), "t": 0.12, "len": 0.12, "el": e.el, "r": e.r})
-		"blast":
-			_burst(p, e.r, "explosion")
-			shake = maxf(shake, 3.0 + e.r)
-		"wave":
-			rings.append({"pos": p, "r": (e.r + 0.5) * T, "t": 0.4, "len": 0.4, "color": Art.EL.water[1]})
-			_spray(p, 10 + e.r * 8, Art.EL.water[0], 40.0 + e.r * 30.0)
-		"splash":
-			_spray(at(e.who), 6, Art.EL.water[1])
-		"freeze":
-			_spray(at(e.who), 8, Art.EL.ice[1])
-		"played":
-			if e.slot != "spell":
-				var c: Color = Art.EL[e.id.trim_suffix("2")][1] if Art.EL.has(e.id.trim_suffix("2")) else (Color("c0935f") if e.id in ["wood", "bow"] else Color("dbe3ea"))
-				rings.append({"pos": at(sim.hero), "r": 14.0, "t": 0.25, "len": 0.25, "color": c})
-				_spray(at(sim.hero), 10, c, 45.0)
-		"worn":
-			if e.broke:
-				_spray(p, 14, Color("c0935f"), 75.0)
-				_spray(p, 10, Color("8d98ab"), 75.0)
-		"wake":
-			words.append({"pos": at(e.who) + Vector2(0, -12 * e.who.size), "text": "!", "t": 0.5, "color": Color("ff8a4a")})
-
-
-# ── Drawing ──────────────────────────────────────────────────────────────────
-
-func _draw() -> void:
-	var jolt := Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)) * shake
-	var o := (-cam + jolt).round()
-	draw_set_transform(o)
-	draw_texture(ground, Vector2.ZERO)
-	for q in sim.level.flasks:
-		draw_texture(flask, _mid(q) + Vector2(-6, -7 + roundf(sin(time * 2.5))))
-	for q in sim.lays:
-		_lay(q, sim.lays[q])
-	for x in sim.fuses:
-		draw_rect(Rect2(_mid(x.at) - Vector2(3, 3), Vector2(6, 6)), Color("ffe08a") if fmod(time, 0.1) < 0.05 else Color("c43a2a"))
-	for b in bodies:
-		_body(b)
-	for f in sim.foes:
-		if f.state == "wind":
-			_warn(f)
-	_fire(_mid(sim.level.from), 1.0)
-	_fire(_mid(sim.level.to), lit)
-	var all := []
-	if not resting:
-		all.append(sim.hero)
-		for f in sim.foes:
-			if f.state != "dead" and absf(at(f).y - at(sim.hero).y) < view.y:
-				all.append(f)
-		all.sort_custom(func(a, b): return at(a).y + a.size * 8 < at(b).y + b.size * 8)
-		for a in all:
-			_one(a)
-	else:
-		_sat(_mid(sim.level.hero))
-	for s in slashes:
-		_slash(s)
-	for b in balls:
-		var m: Vector2 = (b.b as Vector2).lerp(b.a, b.t / b.len).round()
-		draw_rect(Rect2(m - Vector2(4, 4), Vector2(8, 8)), Art.EL[b.el][0])
-		draw_rect(Rect2(m - Vector2(2, 2), Vector2(5, 5)), Art.EL[b.el][1])
-	for g in rings:
-		var k: float = 1.0 - g.t / g.len
-		var c: Color = g.color
-		c.a = 1.0 - k * 0.7
-		var n := int(g.r * 1.6)
-		for i in n:
-			draw_rect(Rect2((g.pos + Vector2.from_angle(TAU * i / n) * g.r * sqrt(k)).round(), Vector2.ONE * (2 if k < 0.6 else 1)), c)
-	for b in bolts:
-		_bolt(b)
-	if sim.storm > 0 and not resting:
-		_cloud(at(sim.hero))
-	for b in bits:
-		draw_rect(Rect2((b.pos as Vector2).floor(), Vector2.ONE * (2 if b.t > 0.25 else 1)), b.color)
-	_light(o)
-
-
-func _light(o: Vector2) -> void:
-	var l: Array = []
-	var flick := sin(time * 9.0) * 2.0 + sin(time * 23.0) * 1.5
-	var s := _mid(sim.level.from) + o
-	l.append(Vector3(s.x, s.y, 100 + flick))
-	if lit > 0.0:
-		var e := _mid(sim.level.to) + o
-		l.append(Vector3(e.x, e.y, 1.0 + lit * 150 + flick))
-	if not resting:
-		var h := at(sim.hero) + o
-		l.append(Vector3(h.x, h.y, 128))
-		for f in sim.fighting():
-			if l.size() < 8:
-				var p := at(f) + o
-				l.append(Vector3(p.x, p.y, 34 * f.size))
-	while l.size() < 8:
-		l.append(Vector3(0, 0, 1))
-	dark.size = view
-	var m: ShaderMaterial = dark.material
-	m.set_shader_parameter("size", view)
-	m.set_shader_parameter("count", 8)
-	m.set_shader_parameter("lights", PackedVector3Array(l))
-
-
-## Where a blow's about to land, filling as it comes.
-func _warn(f) -> void:
-	var k := clampf(1.0 - (f.t - part) / float(f.len), 0.0, 1.0)
-	for q in f.tiles:
-		var r := Rect2(Vector2(q) * T + Vector2.ONE, Vector2.ONE * (T - 2))
-		draw_rect(r, Color(0.85, 0.2, 0.15, 0.16))
-		var h := roundf((T - 2) * k)
-		draw_rect(Rect2(r.position + Vector2(0, T - 2 - h), Vector2(T - 2, h)), Color(0.95, 0.3, 0.18, 0.3 + 0.25 * k))
-		for c in [Vector2(0, 0), Vector2(T - 5, 0), Vector2(0, T - 3), Vector2(T - 5, T - 3)]:
-			draw_rect(Rect2(r.position + c, Vector2(3, 1)), Color("ff6a45"))
-
-
-func _slash(s: Dictionary) -> void:
-	var k: float = s.t / s.len
-	var c := Color("ff9a6a")
-	if s.mine:
-		c = Color("fff6df") if s.el == "" else Art.EL[s.el][1]
-	c.a = 0.35 + 0.6 * k
-	var d := Vector2(s.dir)
-	var across := Vector2(absf(d.y), absf(d.x))
-	if s.bow:  # (an arrow's streak)
-		if not s.tiles.is_empty():
-			_line(_mid(s.tiles[0]), _mid(s.tiles[-1]), c, 1)
-		return
-	for q in s.tiles:
-		var m := _mid(q)
-		for i in range(-7, 8, 2):  # a bowed line across the tile
-			var bow := (1.0 - pow(i / 7.0, 2.0)) * 6.0
-			var p := (m + across * i + d * (bow - 1.0 - 4.0 * k)).floor()
-			draw_rect(Rect2(p - Vector2.ONE, Vector2(2, 2) + Vector2.ONE * roundf(k * 1.4)), c)
-
-
-func _fire(p: Vector2, on: float) -> void:
-	for a in [[-7, 3, 5, 3], [3, 4, 5, 2], [-4, 5, 9, 2], [-2, 2, 6, 3]]:
-		draw_rect(Rect2(p + Vector2(a[0], a[1]), Vector2(a[2], a[3])), Color("2c2630") if a[0] < 0 else Color("4b4450"))
-	if on <= 0.0:
-		_line(p + Vector2(0, 3), p + Vector2(1, -10), Color("8d94a6"), 1)
-		draw_rect(Rect2(p + Vector2(-1, -8), Vector2(5, 1)), Color("8d94a6"))
-		return
-	for i in 5:
-		var h := (9.0 - absf(i - 2) * 3.0 + sin(time * 11.0 + i * 1.9) * 2.0) * on
-		var x := -5 + i * 2
-		draw_rect(Rect2(p + Vector2(x, 3 - roundf(h)), Vector2(2, roundf(h))), Color("e0622a"))
-		draw_rect(Rect2(p + Vector2(x, 3 - roundf(h * 0.55)), Vector2(2, roundf(h * 0.55))), Color("ffc44f"))
-	_line(p + Vector2(0, 3), p + Vector2(1, -11), Color("c9ced8"), 1)
-	draw_rect(Rect2(p + Vector2(-1, -9), Vector2(5, 1)), Color("c9ced8"))
-
-
-func _lay(q: Vector2i, l: Dictionary) -> void:
-	var o := Vector2(q) * T
-	var c: Array = Art.EL[l.el]
-	if l.el == "fire":
-		for i in 4:
-			var h := roundf(5.0 + sin(time * 12.0 + i * 2.3 + q.x) * 2.5) * minf(1.0, l.t / 20.0)
-			draw_rect(Rect2(o + Vector2(1 + i * 4, 14 - h), Vector2(3, h)), c[0])
-			draw_rect(Rect2(o + Vector2(1 + i * 4, 14 - roundf(h * 0.5)), Vector2(2, roundf(h * 0.5))), c[1])
-		return
-	var f: Color = c[0]
-	f.a = 0.6 * minf(1.0, l.t / 20.0)
-	draw_rect(Rect2(o + Vector2(1, 3), Vector2(14, 11)), f)
-	draw_rect(Rect2(o + Vector2(3, 1), Vector2(10, 14)), f)
-	f = c[1]
-	f.a = 0.8 * minf(1.0, l.t / 20.0)
-	draw_rect(Rect2(o + Vector2(4, 4), Vector2(5, 1)), f)
-	draw_rect(Rect2(o + Vector2(8, 9), Vector2(4, 1)), f)
-
-
-func _bolt(b: Dictionary) -> void:
-	var a: Vector2 = b.a
-	var n := maxi(2, int(a.distance_to(b.b) / 9.0))
-	var side := (b.b - a as Vector2).orthogonal().normalized()
-	for i in n:
-		var to: Vector2 = (b.a as Vector2).lerp(b.b, (i + 1.0) / n)
-		if i < n - 1:
-			to += side * rng.randf_range(-6, 6)
-		_line(a, to, Art.EL.lightning[0], 3)
-		_line(a, to, Art.EL.lightning[1], 1)
-		a = to
-
-
-func _cloud(p: Vector2) -> void:
-	var c := p + Vector2(roundf(sin(time * 2.0) * 2.0), -30)
-	for a in [[-14, 0, 28, 6], [-10, -4, 12, 5], [0, -6, 10, 7]]:
-		draw_rect(Rect2((c + Vector2(a[0], a[1])).round(), Vector2(a[2], a[3])), Art.EL.storm[0])
-	draw_rect(Rect2((c + Vector2(-8, -3)).round(), Vector2(8, 2)), Art.EL.storm[1])
-
-
-func _body(b: Dictionary) -> void:
-	var tex: Texture2D = looks[b.who].front
-	var k := clampf(b.t / 0.5, 0.0, 1.0)
-	var s := tex.get_size()
-	var keep := roundf(s.y * (1.0 - k))  # (sinks into the ground)
-	if keep > 0:
-		draw_texture_rect_region(tex, Rect2((b.pos + Vector2(-s.x / 2, s.y / 2 - keep)).round(), Vector2(s.x, keep)), Rect2(0, 0, s.x, keep))
-	var w: float = 5.0 * b.size
-	draw_rect(Rect2((b.pos + Vector2(-w, 4 * b.size)).round(), Vector2(w * 2, 2 * b.size)), Color(0.16, 0.14, 0.2, 0.7 * k))
-
-
-func _sat(p: Vector2) -> void:
-	var tex: Texture2D = looks.hero.front
-	draw_rect(Rect2(p + Vector2(-6, 5), Vector2(12, 3)), Color(0, 0, 0, 0.35))
-	draw_texture(tex, (p + Vector2(-6, -6)).round())
-	draw_rect(Rect2(p + Vector2(-5, 6), Vector2(10, 3)), Color("262433"))
-
-
-func _one(a) -> void:
-	var who: String = "hero" if a == sim.hero else a.kind
-	var p := at(a).round()
-	var d := Vector2(a.dir)
-	var big: bool = a.size > 1
-	var tall := 1.0
-	var go := clampf(1.0 - (a.t - part) / float(a.len), 0.0, 1.0)
-	if a.state == "dead":
-		draw_rect(Rect2(p + Vector2(-7, 3), Vector2(14, 5)), Color("5b6478"))
-		draw_rect(Rect2(p + Vector2(-7, 3), Vector2(14, 1)), Color("a8323a"))
-		return
-	draw_rect(Rect2(p + (Vector2(-11, 11) if big else Vector2(-5, 6)), Vector2(22, 4) if big else Vector2(10, 2)), Color(0, 0, 0, 0.35))
-	if a == sim.hero and sim.dodge.el != "":  # (what's on their heels)
-		var dc: Color = Art.EL[sim.dodge.el][1]
-		draw_rect(Rect2(p + Vector2(-6, 8), Vector2(3, 1)), dc)
-		draw_rect(Rect2(p + Vector2(3, 8), Vector2(3, 1)), dc)
-	if a.state == "roll":  # (a ball of cloak)
-		var r := p + Vector2(0, -roundf(sin(go * PI) * 4.0))
-		draw_rect(Rect2(r + Vector2(-5, -4), Vector2(10, 9)), Color("14121c"))
-		draw_rect(Rect2(r + Vector2(-4, -5), Vector2(8, 11)), Color("14121c"))
-		draw_rect(Rect2(r + Vector2(-4, -3), Vector2(8, 7)), Color("5b6478"))
-		var spin := int(go * 8.0) % 4
-		draw_rect(Rect2(r + [Vector2(-3, -3), Vector2(1, -3), Vector2(1, 1), Vector2(-3, 1)][spin], Vector2(3, 3)), Color("d9534a") if sim.dodge.el == "" else Art.EL[sim.dodge.el][1])
-		return
-	var look := "side" if a.dir.x != 0 else ("front" if a.dir.y > 0 else "back")
-	var tex: Texture2D = looks[who][look + ("!" if flash.has(a) else "")]
-	var s := tex.get_size()
-	var off := Vector2.ZERO
-	match a.state:
-		"walk": off.y = -roundf(absf(sin(go * PI * (1 if big else 2))))
-		"wind": off = -(d * (3 if big else 2) * go).round()
-		"hit": off = d * (5 if big else 3)
-		"rest": off = (d * 2 * (1.0 - go)).round()
-		"stun": off.x = roundf(sin(time * 40.0))
-		"idle", "block", "turn": off.y = roundf(sin(time * 3.0 + a.pos.x) * 0.5 - 0.5) if not a.state == "block" else 0.0
-	var q := p + off
-	# legs
-	if who != "h" or look != "side":
-		var leg := Color("262433") if who != "s" else Color("4b5a46")
-		var lift := [0, 0]
-		if a.state == "walk":
-			lift[int(go * 4.0) % 2] = 2 if big else 1
-		var lx := 6 if big else 2
-		for i in 2:
-			var x := -lx - (4 if big else 1) if i == 0 else lx - 1
-			draw_rect(Rect2(p + Vector2(x, (10 if big else 4) - lift[i]), Vector2(5, 5) if big else Vector2(2, 4)), leg)
-	else:
-		for i in 4:
-			var swing := roundf(sin(time * 26.0 + i * 2.1) * 2.0) if a.state == "walk" else 0.0
-			draw_rect(Rect2(q + Vector2([-5, -3, 3, 5][i] * a.dir.x + swing, 3), Vector2(1, 4)), Color("5a3f35"))
-	var held := d.y < 0 or d.x > 0  # (held on the far side: drawn behind)
-	if held and who != "h":
-		_arm(a, who, q, go)
-	var top := (q + Vector2(-s.x / 2, (14 if big else 6) - s.y)).round()
-	if a.dir.x < 0:
-		draw_texture_rect(tex, Rect2(top, Vector2(-s.x, s.y)), false)  # (a minus width flips it where it stands)
-	else:
-		draw_texture(tex, top)
-	if not held and who != "h":
-		_arm(a, who, q, go)
-	_shield(a, who, q)
-	if who != "hero" and a.frozen > 0:  # (in a block of ice)
-		var b := Rect2(q + Vector2(-s.x / 2, (14 if big else 6) - s.y), Vector2(s.x, s.y + 2))
-		draw_rect(b, Color(0.5, 0.82, 1.0, 0.5))
-		draw_rect(Rect2(b.position + Vector2(2, 2), Vector2(2, b.size.y - 6)), Color(0.92, 1.0, 1.0, 0.8))
-		draw_rect(b, Color(0.8, 0.95, 1.0, 0.9), false, 1.0)
-	if who != "hero" and a.root > 0:  # (roots round the feet)
-		for i in 3:
-			draw_rect(Rect2(p + Vector2(-6 + i * 5, 4 - (i % 2) * 2), Vector2(2, 4 + (i % 2) * 2)), Art.EL.wood[i % 2])
-	if who != "hero" and a.cold > 0 and a.frozen <= 0:
-		draw_rect(Rect2(p + Vector2(-5, 7), Vector2(10, 1)), Art.EL.ice[1])
-	if a.state == "drink":
-		draw_rect(Rect2(q + Vector2(-1, -4), Vector2(3, 4)), Color("ffb03a"))
-		draw_rect(Rect2(q + Vector2(0, -5), Vector2(1, 1)), Color("f1ead9"))
-
-
-func _shield(a, who: String, q: Vector2) -> void:
-	var d := Vector2(a.dir)
-	if who == "hero" and a.state != "block" and sim.weapon.id in ["bow", "daggers", "spear", "greatsword"] or who != "hero" and who != "k":
-		return  # (slung, with both hands full)
-	if d.y < 0 and a.state != "block":
-		return
-	var up: bool = a.state == "block" or who == "k" and a.state in ["idle", "walk", "turn"]
-	var c := q + (d * 6 if up else Vector2(-5 if d.x == 0 else 0, 1)) + Vector2(0, 1)
-	var w := 4.0 if d.x != 0 else 8.0
-	var h := 10.0 if who == "k" else 8.0
-	draw_rect(Rect2((c - Vector2(w / 2 + 1, h / 2 + 1)).round(), Vector2(w + 2, h + 2)), Color("14121c"))
-	draw_rect(Rect2((c - Vector2(w / 2, h / 2)).round(), Vector2(w, h)), Color("566175") if who == "k" else {"": Color("5d4a3d"), "wood": Color("a4744a"), "steel": Color("8d98ab")}[sim.shield.mat])
-	draw_rect(Rect2((c - Vector2(1, h / 2)).round(), Vector2(2, h)), Color("a8323a") if who == "k" else (Color("c3cdd6") if sim.shield.el == "" else Art.EL[sim.shield.el][1]))
-	if who == "hero" and sim.shield.el != "":
-		draw_rect(Rect2((c - Vector2(w / 2 + 1, h / 2 + 1)).round(), Vector2(w + 2, h + 2)), Art.EL[sim.shield.el][0], false, 1.0)
-
-
-func _arm(a, who: String, q: Vector2, go: float) -> void:
-	var d := Vector2(a.dir)
-	var side := Vector2(-d.y, d.x)
-	var id: String = {"hero": sim.weapon.id, "s": "club", "a": "bow", "k": "lance", "B": "halberd"}[who]
-	var grip := q + side * (12 if who == "B" else 4) + Vector2(0, 1)
-	var to := (d * 0.5 + side * 0.4 + Vector2(0, -1)).normalized()  # (at rest: upright)
-	if d.y < 0:
-		to = (side * 0.5 + Vector2(0, -1)).normalized()
-	var pokes: bool = id in ["spear", "lance", "sword", "daggers", "knife", "plain"]
-	match a.state:
-		"wind":
-			if id == "bow":
-				to = d
-				grip = q + d * 5
-			elif pokes:
-				to = d
-				grip -= d * roundf(4.0 * go)
-			else:
-				to = d.rotated(deg_to_rad(95.0 + 35.0 * go))
-		"hit":
-			to = d if pokes or id == "bow" else d.rotated(deg_to_rad(-50.0))
-			grip += d * (6 if pokes else 2)
-			if id == "bow":
-				grip = q + d * 5
-		"rest":
-			to = d if pokes or id == "bow" else d.rotated(deg_to_rad(-50.0))
-			if id == "bow":
-				grip = q + d * 5
-	var glow: String = sim.weapon.el if who == "hero" else ""
-	_weapon(id, grip, to, go if a.state == "wind" else 0.0, glow)
-	if id == "daggers":
-		_weapon(id, grip - side * 8, to, 0.0, glow)
-
-
-func _weapon(id: String, p: Vector2, to: Vector2, pull: float, el := "") -> void:
-	var steel := Color("c3cdd6")
-	if el != "":
-		steel = Art.EL[el][1]
-		var long: float = {"plain": 10, "sword": 11, "spear": 18, "greatsword": 18, "bow": 4, "club": 9}.get(id, 7)
-		_line(p + to * long * 0.35, p + to * long, Art.EL[el][0], 3 if id != "greatsword" else 7)
-	match id:
-		"plain":
-			_line(p, p + to * 10, Color("14121c"), 3)
-			_line(p, p + to * 9, Color("a89c86") if el == "" else steel, 1)
-			_line(p + to * 2 + to.orthogonal() * 2, p + to * 2 - to.orthogonal() * 2, Color("74503a"), 1)
-		"sword":
-			_line(p, p + to * 12, Color("14121c") if el == "" else Art.EL[el][0], 3)
-			_line(p, p + to * 10, steel, 1)
-			_line(p + to * 2 + to.orthogonal() * 2, p + to * 2 - to.orthogonal() * 2, Color("e8923a"), 1)
-		"spear", "lance":
-			_line(p - to * 6, p + to * 14, Color("74503a"), 1)
-			_line(p + to * 13, p + to * 17, Color("14121c"), 3)
-			_line(p + to * 13, p + to * 18, steel, 1)
-		"greatsword":
-			_line(p, p + to * 18, Color("14121c"), 5)
-			_line(p + to * 3, p + to * 17, Color("8390a3"), 3)
-			_line(p + to * 3, p + to * 16, steel, 1)
-			_line(p + to * 2 + to.orthogonal() * 4, p + to * 2 - to.orthogonal() * 4, Color("74503a"), 2)
-		"daggers", "knife":
-			_line(p, p + to * 6, Color("14121c"), 2)
-			_line(p, p + to * 6, steel, 1)
-			draw_rect(Rect2(p.round(), Vector2(2, 2)), Color("a8323a"))
-		"club":
-			_line(p, p + to * 8, Color("74503a"), 2)
-			_line(p + to * 6, p + to * 9, Color("a77b52") if el == "" else steel, 3)
-		"halberd":
-			_line(p - to * 10, p + to * 24, Color("4a352c"), 2)
-			_line(p + to * 17 + to.orthogonal() * 2, p + to * 22 + to.orthogonal() * 7, Color("8390a3"), 4)
-			_line(p + to * 24, p + to * 30, steel, 2)
-		"bow":
-			var n := to.orthogonal()
-			_line(p + n * 7 - to * 2, p + n * 3 + to, Color("a77b52"), 1)
-			_line(p + n * 3 + to, p - n * 3 + to, Color("a77b52"), 1)
-			_line(p - n * 3 + to, p - n * 7 - to * 2, Color("a77b52"), 1)
-			var back := p - to * (2 + 4 * pull)
-			_line(p + n * 7 - to * 2, back, Color("c3cdd6"), 1)
-			_line(p - n * 7 - to * 2, back, Color("c3cdd6"), 1)
-			if pull > 0.0:
-				_line(back, back + to * 10, Color("f1ead9"), 1)
-
-
-## A line in whole pixels.
-func _line(a: Vector2, b: Vector2, c: Color, thick: int) -> void:
-	var d := b - a
-	var n := int(maxf(absf(d.x), absf(d.y))) + 1
-	for i in n + 1:
-		draw_rect(Rect2((a + d * i / n - Vector2.ONE * (thick / 2)).round(), Vector2.ONE * thick), c)
+## The camera: behind and above the army, looking where the front rank faces;
+## on a tall screen the army sits high, clear of the buttons.
+func _aim(k: float) -> void:
+	var mid: int = maxi(0, sim.ranks.size() - 1)
+	var lead: Vector3 = w(sim.trail[0]).lerp(w(sim.at(mid)), 0.5)
+	_focus = _focus.lerp(lead, k) if _focus != Vector3.ZERO and k < 1.0 else lead
+	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+	var tall: bool = get_viewport().get_visible_rect().size.y > get_viewport().get_visible_rect().size.x
+	var back := 7.5 if tall else 6.0
+	var up := 12.0 if tall else 8.0
+	cam.position = _focus - fwd * back + Vector3(0, up, 0)
+	if shake > 0.0:
+		cam.position += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake * 0.6
+	cam.look_at(_focus + fwd * (2.5 if tall else 2.0), Vector3.UP)
+	cam.v_offset = -1.3 if tall else 0.0
+	torch.position = _focus + Vector3(0, 3.0, 0) - fwd * 1.0

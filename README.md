@@ -1,5 +1,5 @@
-# Pilgrim
+# Cohort (placeholder name)
 
-Send a hero from one bonfire to the next. They walk and fight by themselves; you play cards onto them as they go, and pick the way.
+A grid dungeon crawl where you lead an army, step by step and turn by turn, seen from above and behind.
 
 Android: get the APK from [Releases](https://github.com/Martin-Hourigan/Pilgrim/releases/latest).
