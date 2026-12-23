@@ -25,6 +25,30 @@ A rogue-style dungeon crawl on a grid, with the turning and stepping of a first-
 - Taking the stairs heals everyone a quarter.
 - Foes attack whichever rank is next to them, so a column strung out through a room can be hit from the side.
 
+## ARENA mode (built 2026-12-23, first pass)
+A set battle screen in real time, like a Battle Network fight, where the army is a sliding block puzzle.
+- The army fills a grid near you, with a few empty cells; the foes stand on their own grid across a gap.
+- Drag a soldier toward a gap and it slides in; if soldiers are in the way, the whole line up to the gap moves along
+  one, like a sliding puzzle. Keep dragging and the same soldier keeps sliding.
+- Soldiers strike on their own. Foes mark the cells they're about to hit (red, getting brighter and quicker), then hit
+  whoever's still in them.
+- Waves of foes, one after another, until the army has fallen. Best wave shows on the menu.
+- No spells or abilities yet.
+
+### My calls, to check (arena)
+- Grids: 4 columns x 3 rows each side. Army 9 (4 swords front, 3 spears, 2 bows) in 12 cells, so 3 gaps.
+- One soldier to a cell. Soldiers only strike up their own column: reach counts rows across the gap, so a sword must be
+  in the front row with a foe in theirs; a spear reaches 2 (from the second row, or to the foes' second row); a bow 5.
+  Each strikes once a second. Same damage and health numbers as the crawl.
+- Foes' marks: rat - the front cell of its column (1.0 s warning); skeleton - its whole column (1.4 s); goblin archer -
+  one soldier's cell (1.2 s); brute - the fullest row (2.0 s). Then they rest a while.
+- Foes step up into the empty cell in front of them (toward the army) when not mid-blow.
+- Waves: 1 + wave number foes, tougher each wave; skeletons more from wave 3, brutes from wave 5.
+  Survivors heal a quarter between waves. No new soldiers join.
+- Sliding is instant (no wait between slides); soldiers glide to their new cell on screen.
+- Camera fixed above and behind the army, looking across at the foes.
+
 ## Code
 scripts/dungeon.gd makes a floor; sim.gd the turns (no drawing); view.gd the 3D picture; main.gd menu, buttons, HUD.
-tests/crawl.gd; tools/look.gd takes pictures. update.gd / updater.gd: phone updates.
+arena.gd the arena's rules, arena_view.gd its picture.
+tests/crawl.gd, tests/arena.gd; tools/look.gd and look_arena.gd take pictures. update.gd / updater.gd: phone updates.

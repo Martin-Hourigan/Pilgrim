@@ -1,9 +1,11 @@
 extends Node
-## The menu, the crawl and how it ended; the buttons and what's drawn over
-## the picture. mode: "menu", "crawl", "end".
+## The menu, the crawl, the arena and how it ended; the buttons and what's
+## drawn over the picture. mode: "menu", "crawl", "arena", "end".
 
 const Sim = preload("res://scripts/sim.gd")
 const View = preload("res://scripts/view.gd")
+const Arena = preload("res://scripts/arena.gd")
+const ArenaView = preload("res://scripts/arena_view.gd")
 const Update = preload("res://scripts/update.gd")
 const Updater = preload("res://scripts/updater.gd")
 const SAVE := "user://cohort.json"
@@ -20,6 +22,11 @@ var mode := "menu"
 var sim = null
 var runs := 0
 var best := 0
+var best_wave := 0
+var arena = null
+var ended_from := "crawl"
+var held = null  # the army cell a finger is sliding, or null
+var anchor := Vector2.ZERO  # where that finger was when it last slid
 var orient := "auto"
 var settings := false
 var told := ""  # a line across the top for a moment
@@ -29,6 +36,7 @@ var pressed := {}  # button name -> seconds of glow
 var keep := true  # (off in tests: nothing saved)
 
 var view: Node3D
+var aview: Node3D
 var ui: Control
 var updater: Node
 var font: Font
@@ -41,6 +49,9 @@ func _ready() -> void:
 	_turn()
 	view = View.new()
 	add_child(view)
+	aview = ArenaView.new()
+	add_child(aview)
+	aview.visible = false
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	ui = Control.new()
@@ -53,6 +64,8 @@ func _ready() -> void:
 	_fresh()
 	if "--go" in OS.get_cmdline_args():
 		set_out()
+	elif "--arena" in OS.get_cmdline_args():
+		fight()
 
 
 # ── The size of things ───────────────────────────────────────────────────────
@@ -104,7 +117,61 @@ func set_out() -> void:
 
 func back() -> void:
 	mode = "menu"
+	held = null
+	aview.visible = false
+	view.visible = true
+	view.cam.make_current()
 	_fresh()
+
+
+# ── The arena ────────────────────────────────────────────────────────────────
+
+func fight() -> void:
+	mode = "arena"
+	settings = false
+	held = null
+	arena = Arena.new(randi())
+	view.visible = false
+	aview.visible = true
+	aview.start(arena)
+	aview.cam.make_current()
+	told = ""
+
+
+func _see_arena() -> void:
+	for e in arena.events:
+		aview.saw(e)
+		if e.what == "wave":
+			told = "WAVE %d" % e.wave
+			told_t = 1.4
+	arena.events.clear()
+	aview.refresh()
+	if arena.over and mode == "arena":
+		mode = "end"
+		ended_from = "arena"
+		ended_t = 0.0
+		held = null
+		runs += 1
+		best_wave = maxi(best_wave, arena.wave)
+		_save()
+
+
+## A finger on a soldier, dragged far enough one way: it slides that way, and
+## the finger keeps hold of it.
+func _drag(at: Vector2) -> void:
+	if held == null or mode != "arena" or settings:
+		return
+	var off := at - anchor
+	var px: float = maxf(aview.cell_px(), u(30))
+	if off.length() < px * 0.4:
+		return
+	var d := Vector2i(signi(int(off.x)), 0) if absf(off.x) > absf(off.y) else Vector2i(0, signi(int(off.y)))
+	if arena.slide(held, d):
+		held += d
+		anchor += Vector2(d) * px
+		_see_arena()
+	else:
+		anchor = at
 
 
 ## What a button or key does in the crawl.
@@ -144,6 +211,7 @@ func _see() -> void:
 	view.refresh()
 	if sim.over and mode == "crawl":
 		mode = "end"
+		ended_from = "crawl"
 		ended_t = 0.0
 		runs += 1
 		best = maxi(best, sim.depth)
@@ -157,7 +225,13 @@ func _process(dt: float) -> void:
 		pressed[k] -= dt
 		if pressed[k] <= 0.0:
 			pressed.erase(k)
-	view.advance(dt)
+	if mode == "arena" and not settings:
+		arena.step(dt)
+		_see_arena()
+	if aview.visible:
+		aview.advance(dt)
+	else:
+		view.advance(dt)
 	ui.queue_redraw()
 
 
@@ -174,18 +248,29 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif KEYS.has(e.keycode):
 			act(KEYS[e.keycode])
 		return
-	if not e is InputEventScreenTouch or not e.pressed:
+	if e is InputEventScreenDrag:
+		_drag(e.position)
+		return
+	if not e is InputEventScreenTouch:
+		return
+	if not e.pressed:
+		held = null
 		return
 	for i in range(buttons.size() - 1, -1, -1):
 		if (buttons[i][0] as Rect2).has_point(e.position):
 			(buttons[i][1] as Callable).call()
 			return
+	if mode == "arena" and not settings:
+		var c = aview.cell_at(e.position)
+		if c != null and arena.army.has(c):
+			held = c
+			anchor = e.position
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		settings = not settings
-	elif what == NOTIFICATION_APPLICATION_PAUSED and mode == "crawl":
+	elif what == NOTIFICATION_APPLICATION_PAUSED and mode in ["crawl", "arena"]:
 		settings = true
 
 
@@ -198,8 +283,13 @@ func _paint() -> void:
 			_menu_page()
 		"crawl":
 			_crawl_page()
+		"arena":
+			_arena_page()
 		"end":
-			_crawl_page(false)
+			if ended_from == "arena":
+				_arena_page(false)
+			else:
+				_crawl_page(false)
 			_end_page()
 	if settings:
 		_settings_page()
@@ -230,13 +320,42 @@ func _bar(r: Rect2, k: float, c: Color) -> void:
 func _menu_page() -> void:
 	var s := safe()
 	_text(s.position, "COHORT", 30, GOLD)
-	_text(s.position + Vector2(0, u(34)), "v" + Update.current() + ("   deepest floor %d" % best if runs > 0 else ""), 11, DIM)
+	var got := ""
+	if best > 0:
+		got += "   deepest floor %d" % best
+	if best_wave > 0:
+		got += "   best wave %d" % best_wave
+	_text(s.position + Vector2(0, u(34)), "v" + Update.current() + got, 11, DIM)
 	var set_at := Rect2(s.end.x - u(88), s.position.y, u(88), u(30))
 	_button(set_at, "SETTINGS", func(): settings = true, false, 12)
 	if updater.state in ["new", "downloading", "ready", "download_failed"]:
 		_button(Rect2(s.end.x - u(150), s.position.y + u(36), u(150), u(30)), updater.label(), updater.tap, true, 12)
 	var w := minf(s.size.x, u(320))
 	_button(Rect2(s.get_center().x - w / 2, s.end.y - u(64), w, u(56)), "DESCEND", set_out, true, 20)
+	_button(Rect2(s.get_center().x - w / 2, s.end.y - u(130), w, u(56)), "ARENA", fight, true, 20)
+
+
+func _arena_page(live := true) -> void:
+	var s := safe()
+	_text(s.position, "WAVE %d" % arena.wave, 16, GOLD)
+	if live:
+		_button(Rect2(s.end.x - u(40), s.position.y, u(40), u(34)), "II", func(): settings = true, false, 14)
+	var bw: float = maxf(u(26), aview.cell_px() * 0.5)
+	for p in arena.army:
+		var m = arena.army[p]
+		var h: Vector2 = aview.head(m)
+		var c: Color = KIND_COLOR[m.kind]
+		if held == p:
+			c = INK
+		_bar(Rect2(h - Vector2(bw / 2, u(8)), Vector2(bw, u(4))), m.hp / m.max_hp, c)
+	for p in arena.foes:
+		var f = arena.foes[p]
+		var h: Vector2 = aview.head(f)
+		_bar(Rect2(h - Vector2(bw / 2, u(8)), Vector2(bw, u(4))), f.hp / f.max_hp, Color("e0564e"))
+	if told_t > 0.0:
+		var tc := GOLD
+		tc.a = clampf(told_t * 2.0, 0.0, 1.0)
+		_text(Vector2(s.position.x, s.position.y + s.size.y * 0.4), told, 26, tc, HORIZONTAL_ALIGNMENT_CENTER, s.size.x)
 
 
 # ── The crawl's own ──────────────────────────────────────────────────────────
@@ -377,7 +496,10 @@ func _end_page() -> void:
 	var r := Rect2(s.get_center().x - w / 2, s.get_center().y - u(80), w, u(170))
 	_panel(r, Color("8a2f35"))
 	_text(Vector2(r.position.x, r.position.y + u(16)), "THE COHORT FELL", 24, Color("e0564e"), HORIZONTAL_ALIGNMENT_CENTER, w)
-	_text(Vector2(r.position.x, r.position.y + u(56)), "floor %d, %d foes slain" % [sim.depth, sim.slain], 15, INK, HORIZONTAL_ALIGNMENT_CENTER, w)
+	var said := "floor %d, %d foes slain" % [sim.depth, sim.slain]
+	if ended_from == "arena":
+		said = "wave %d, %d foes slain" % [arena.wave, arena.slain]
+	_text(Vector2(r.position.x, r.position.y + u(56)), said, 15, INK, HORIZONTAL_ALIGNMENT_CENTER, w)
 	_button(Rect2(r.position.x + u(14), r.end.y - u(58), w - u(28), u(46)), "AGAIN", back, true, 17)
 
 
@@ -396,7 +518,7 @@ func _settings_page() -> void:
 			_turn()
 			_save(), orient == o, 12)
 	_button(Rect2(r.position + Vector2(u(14), u(98)), Vector2(u(292), u(42))), updater.label(), updater.tap, updater.state in ["new", "ready"], 14)
-	if mode == "crawl":
+	if mode in ["crawl", "arena"]:
 		_button(Rect2(r.position + Vector2(u(14), u(172)), Vector2(u(140), u(44))), "GIVE UP", func():
 			settings = false
 			back(), false, 14)
@@ -412,7 +534,7 @@ func _save() -> void:
 		return
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"runs": runs, "best": best, "orient": orient}))
+		f.store_string(JSON.stringify({"runs": runs, "best": best, "best_wave": best_wave, "orient": orient}))
 
 
 func _load() -> void:
@@ -423,5 +545,6 @@ func _load() -> void:
 		return
 	runs = int(d.get("runs", 0))
 	best = int(d.get("best", 0))
+	best_wave = int(d.get("best_wave", 0))
 	if d.get("orient", "") in ORIENTS:
 		orient = d.orient
