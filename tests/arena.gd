@@ -29,15 +29,15 @@ func made(men: Dictionary, foes_: Dictionary) -> Arena:
 
 func _slides() -> void:
 	var a := Arena.new(1)
-	check(a.army.size() == 9, "starts with 9 soldiers in 12 cells")
-	var s = a.army[Vector2i(2, 1)]
-	check(a.slide(Vector2i(2, 1), Vector2i(1, 0)) and a.army[Vector2i(3, 1)] == s and not a.army.has(Vector2i(2, 1)), "a soldier slides into the gap beside it")
-	var s0 = a.army[Vector2i(0, 1)]
+	check(a.army.size() == 9 and Arena.COLS * Arena.ROWS == 20, "starts with 9 soldiers in 20 cells")
+	var s = a.army[Vector2i(3, 1)]
+	check(a.slide(Vector2i(3, 1), Vector2i(1, 0)) and a.army[Vector2i(4, 1)] == s and not a.army.has(Vector2i(3, 1)), "a soldier slides into the gap beside it")
 	var s1 = a.army[Vector2i(1, 1)]
-	check(a.slide(Vector2i(0, 1), Vector2i(1, 0)) and a.army[Vector2i(1, 1)] == s0 and a.army[Vector2i(2, 1)] == s1, "the line between slides along with it")
-	check(not a.slide(Vector2i(0, 0), Vector2i(1, 0)), "no gap that way: nothing moves")
+	var s2 = a.army[Vector2i(2, 1)]
+	check(a.slide(Vector2i(1, 1), Vector2i(1, 0)) and a.army[Vector2i(2, 1)] == s1 and a.army[Vector2i(3, 1)] == s2, "the line between slides along with it")
+	check(not a.slide(Vector2i(3, 0), Vector2i(1, 0)), "no gap that way: nothing moves")
 	check(not a.slide(Vector2i(0, 0), Vector2i(0, -1)), "not off the edge")
-	check(not a.slide(Vector2i(1, 2), Vector2i(1, 0)), "not from an empty cell")
+	check(not a.slide(Vector2i(0, 3), Vector2i(1, 0)), "not from an empty cell")
 	check(a.army.size() == 9, "still 9")
 
 
@@ -47,7 +47,10 @@ func _strikes() -> void:
 	check(a.target(Vector2i(0, 0)) == Vector2i(0, 0), "a sword at the front reaches the foe at theirs")
 	check(a.target(Vector2i(1, 1)) == null, "a sword a row back doesn't")
 	check(a.target(Vector2i(2, 1)) == Vector2i(2, 0), "a spear a row back does")
-	check(a.target(Vector2i(3, 2)) == Vector2i(3, 2), "a bow at the back reaches the back")
+	check(a.target(Vector2i(3, 2)) == Vector2i(3, 2), "a bow reaches up its column")
+	var d := made({Vector2i(1, 0): "sword", Vector2i(3, 0): "spear"}, {Vector2i(2, 0): "r", Vector2i(4, 0): "r"})
+	check(d.target(Vector2i(1, 0)) == Vector2i(2, 0), "a sword reaches the foe in front and to the side")
+	check(d.target(Vector2i(3, 0)) == null, "a spear doesn't")
 	for f in a.foes.values():
 		f.t = 999.0
 	var hp: float = a.foes[Vector2i(0, 0)].hp
@@ -71,12 +74,13 @@ func _marks() -> void:
 		a.step(0.05)
 	check(stayer.hp < stayer.max_hp, "the one left in the mark is hit")
 	check(dodger.hp == dodger.max_hp, "the one beside it isn't")
+	check(not a.foes.has(Vector2i(1, 2)) and a.foes.size() == 1, "after its blow the rat moved")
 	# a skeleton's column, dodged
 	var b := made({Vector2i(0, 0): "spear", Vector2i(0, 1): "spear", Vector2i(1, 2): "bow"}, {Vector2i(0, 2): "s"})
 	var g = b.foes.values()[0]
 	g.t = 0.01
 	b.step(0.02)
-	check(b.foes.values()[0].marks.size() == 3, "a skeleton marks its whole column")
+	check(b.foes.values()[0].marks.size() == Arena.ROWS, "a skeleton marks its whole column")
 	var one = b.army[Vector2i(0, 0)]
 	b.slide(Vector2i(0, 0), Vector2i(1, 0))
 	b.slide(Vector2i(0, 1), Vector2i(1, 0))

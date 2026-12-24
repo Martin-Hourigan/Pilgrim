@@ -3,13 +3,13 @@ extends RefCounted
 ## few gaps; a soldier slides into a gap like a sliding puzzle (pushing the
 ## ones between along). Soldiers strike on their own; foes mark the cells
 ## they're about to hit, then hit whoever's still in them. Waves until the
-## army's gone. Cells are (column, row); row 0 is the row nearest the other
-## side, on both sides.
+## army's gone. After a blow a foe moves to a cell beside it. Cells are
+## (column, row); row 0 is the row nearest the other side, on both sides.
 
 const Sim = preload("res://scripts/sim.gd")
 
-const COLS := 4
-const ROWS := 3
+const COLS := 5
+const ROWS := 4
 const EVERY := 1.0  # seconds between a soldier's strikes
 const BREATHE := 1.5  # seconds between waves
 ## mark: which cells it hits. wind: seconds the mark shows. rest: seconds after.
@@ -20,10 +20,14 @@ const FOES := {
 	"b": {"mark": "row", "wind": 2.0, "rest": 3.0},
 }
 const START := [
-	["sword", "sword", "sword", "sword"],
-	["spear", "spear", "spear", ""],
-	["bow", "", "bow", ""],
+	["sword", "sword", "", "sword", "sword"],
+	["", "spear", "spear", "spear", ""],
+	["", "bow", "", "bow", ""],
+	["", "", "", "", ""],
 ]
+## How many rows across the gap a soldier reaches, up its column. Swords also
+## reach the cells either side of the one in front.
+const REACH := {"sword": 1, "spear": 2, "bow": 99}
 
 
 class Unit extends RefCounted:
@@ -41,6 +45,8 @@ class Foe extends RefCounted:
 	var dmg := 1.0
 	var t := 0.0  # until the mark goes down, or until it hits
 	var marks: Array = []  # cells marked (none: resting)
+	var how := ""  # the blow coming: bite, scratch, cut, shot, smash
+	var blows := 0
 	var id := 0
 
 
@@ -146,13 +152,16 @@ func step(dt: float) -> void:
 			continue
 		if f.marks.is_empty():
 			f.marks = _aim(p, f)
+			f.how = {"r": "bite" if f.blows % 2 == 0 else "scratch", "s": "cut", "a": "shot", "b": "smash"}[f.kind]
 			f.t = FOES[f.kind].wind
-			events.append({"what": "mark", "who": f, "cells": f.marks})
+			events.append({"what": "mark", "who": f, "at": p, "cells": f.marks, "how": f.how})
 		else:
 			_land(p, f)
+			f.blows += 1
 			f.marks = []
 			f.t = FOES[f.kind].rest
-	_close_up()
+			if not over:
+				_wander(p)
 	if foes.is_empty() and not over:
 		lull = BREATHE
 		for m in army.values():
@@ -164,15 +173,20 @@ static func reach_to(p: Vector2i, q: Vector2i) -> int:
 	return p.y + q.y + 1 if p.x == q.x else 99
 
 
-## The nearest foe in its column within its reach, or null.
+## The nearest foe in its column within its reach (a sword: or either side of
+## the one in front), or null.
 func target(p: Vector2i):
 	var m: Unit = army[p]
-	var best = null
 	for r in ROWS:
 		var q := Vector2i(p.x, r)
-		if foes.has(q) and reach_to(p, q) <= Sim.KINDS[m.kind].reach:
+		if foes.has(q) and reach_to(p, q) <= REACH[m.kind]:
 			return q
-	return best
+	if m.kind == "sword" and p.y == 0:
+		for dx in [-1, 1]:
+			var q := Vector2i(p.x + dx, 0)
+			if foes.has(q):
+				return q
+	return null
 
 
 func _strike(p: Vector2i, q: Vector2i) -> void:
@@ -218,7 +232,7 @@ func _aim(p: Vector2i, f: Foe) -> Array:
 
 
 func _land(p: Vector2i, f: Foe) -> void:
-	events.append({"what": "land", "who": f, "at": p, "cells": f.marks})
+	events.append({"what": "land", "who": f, "at": p, "cells": f.marks, "how": f.how})
 	for c in f.marks:
 		if not army.has(c):
 			continue
@@ -231,6 +245,21 @@ func _land(p: Vector2i, f: Foe) -> void:
 			events.append({"what": "fall", "who": m, "at": c})
 	if army.is_empty():
 		over = true
+
+
+## After a blow: to an empty cell beside it, if there is one.
+func _wander(p: Vector2i) -> void:
+	var open: Array = []
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		var q: Vector2i = p + d
+		if inside(q) and not foes.has(q):
+			open.append(q)
+	if open.is_empty():
+		return
+	var q: Vector2i = open[luck.randi() % open.size()]
+	foes[q] = foes[p]
+	foes.erase(p)
+	events.append({"what": "move", "who": foes[q], "from": p, "to": q})
 
 
 ## A foe whose cell ahead (toward the army) is empty steps up into it.

@@ -36,7 +36,18 @@ func _go() -> void:
 		if lit and g.arena.time > 2.5:
 			break
 	await snap("1marks")
-	for i in 240:
+	# a blow landing
+	t = 0
+	while t < 900:
+		t += 1
+		await process_frame
+		var near := false
+		for f in g.arena.foes.values():
+			if not f.marks.is_empty() and f.t < 0.03:
+				near = true
+		if near:
+			break
+	for i in 4:
 		await process_frame
 	await snap("2later")
 	quit()

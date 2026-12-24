@@ -1,11 +1,12 @@
 extends Node3D
 ## The arena drawn: the army's grid near the camera, the foes' grid across a
-## gap, the cells foes have marked glowing red as their blow comes, soldiers
-## sliding between cells.
+## gap, the cells foes have marked glowing red as their blow comes (with the
+## weapon held over them), soldiers sliding between cells, every blow's weapon.
 
 const Arena = preload("res://scripts/arena.gd")
 const View = preload("res://scripts/view.gd")
-const S := 1.6  # metres to a cell
+const Sfx = preload("res://scripts/sfx.gd")
+const S := 1.4  # metres to a cell
 const MID := 1.0  # half the gap between the sides
 
 var sim
@@ -14,13 +15,17 @@ var cam: Camera3D
 var bodies := {}  # unit or foe -> {node, to, face, lunge, t, dying, flash}
 var marks := {}  # "a"/"f" + cell -> mark node
 var flashes := {}  # army cell -> seconds of the blow landing
-var bits: Array = []
+var bits: Array = []  # {node, t, len, and from/to, or do(q)}: weapons, arrows, numbers
+var held := {}  # foe -> the weapon it holds over its mark
+var sfx: Node
 var shake := 0.0
 var _built := false
 
 
 func _ready() -> void:
 	kit = View.new()
+	sfx = Sfx.new()
+	add_child(sfx)
 	cam = Camera3D.new()
 	cam.fov = 50
 	add_child(cam)
@@ -35,13 +40,13 @@ func _ready() -> void:
 		o.light_color = Color("ffb36a")
 		o.light_energy = 2.5
 		o.omni_range = 12.0
-		o.position = Vector3(x * 5.0, 3.0, 0.0)
+		o.position = Vector3(x * 5.6, 3.0, 0.0)
 		add_child(o)
 		var fire: MeshInstance3D = kit._box(Vector3(0.35, 0.35, 0.35), Color("ffb040"))
-		fire.position = Vector3(x * 5.0, 1.6, 0.0)
+		fire.position = Vector3(x * 5.6, 1.6, 0.0)
 		add_child(fire)
 		var post: MeshInstance3D = kit._box(Vector3(0.3, 1.5, 0.3), Color("3a3440"))
-		post.position = Vector3(x * 5.0, 0.75, 0.0)
+		post.position = Vector3(x * 5.6, 0.75, 0.0)
 		add_child(post)
 
 
@@ -66,6 +71,9 @@ func start(sim_) -> void:
 	for b in bits:
 		b.node.queue_free()
 	bits.clear()
+	for n in held.values():
+		n.queue_free()
+	held.clear()
 	flashes.clear()
 	if not _built:
 		_build()
@@ -131,6 +139,10 @@ func refresh() -> void:
 	for who in bodies:
 		if not now.has(who) and bodies[who].dying < 0.0:
 			bodies[who].dying = 0.6
+	for who in held.keys():
+		if not now.has(who) or who.marks.is_empty():
+			held[who].queue_free()
+			held.erase(who)
 
 
 func saw(e: Dictionary) -> void:
@@ -141,15 +153,33 @@ func saw(e: Dictionary) -> void:
 			if bodies.has(e.who):
 				bodies[e.who].lunge = (b - a).normalized() * 0.35
 				bodies[e.who].t = 0.16
-			if e.kind == "bow":
-				_arrow(a + Vector3(0, 0.8, 0), b + Vector3(0, 0.8, 0))
+			match e.kind:
+				"sword":
+					_sword(a, b)
+					sfx.play("slash")
+				"spear":
+					_spear(a, b)
+					sfx.play("thrust")
+				"bow":
+					_arrow(a + Vector3(0, 0.9, 0), b + Vector3(0, 0.9, 0))
+					sfx.play("twang")
 			_number(b + Vector3(0, 1.6, 0), str(roundi(e.dmg)), Color("ffd58a"))
+		"mark":
+			if held.has(e.who):
+				held[e.who].queue_free()
+			held[e.who] = _raise(e.how, e.at, e.cells)
 		"land":
 			if bodies.has(e.who):
 				bodies[e.who].lunge = Vector3(0, 0, 0.6)
 				bodies[e.who].t = 0.16
 			for c in e.cells:
 				flashes[c] = 0.25
+			if held.has(e.who):
+				_strike_with(held[e.who], e.how, e.at, e.cells)
+				held.erase(e.who)
+			sfx.play(e.how)
+			if e.how == "smash":
+				shake = maxf(shake, 0.3)
 		"hurt":
 			if bodies.has(e.who):
 				bodies[e.who].flash = 0.15
@@ -157,11 +187,120 @@ func saw(e: Dictionary) -> void:
 			shake = maxf(shake, 0.15)
 
 
-func _arrow(a: Vector3, b: Vector3) -> void:
-	var n: MeshInstance3D = kit._box(Vector3(0.05, 0.05, 0.5), Color("e8dcc0"))
+const STEEL := Color("dfe3ea")
+const WOOD := Color("8a5a30")
+const BONE := Color("ece6d4")
+
+
+## A soldier's sword swinging across at the foe.
+func _sword(a: Vector3, b: Vector3) -> void:
+	var pivot := Node3D.new()
+	add_child(pivot)
+	var at := a + Vector3(0, 0.9, 0)
+	pivot.look_at_from_position(at, Vector3(b.x, at.y, b.z), Vector3.UP)
+	var blade: MeshInstance3D = kit._box(Vector3(0.08, 0.04, 1.1), STEEL)
+	blade.position = Vector3(0, 0, -0.75)
+	pivot.add_child(blade)
+	kit._put(pivot, Vector3(0.36, 0.06, 0.08), Color("c9a040"), Vector3(0, 0, -0.18))
+	var base_y := pivot.rotation.y
+	bits.append({"node": pivot, "t": 0.2, "len": 0.2, "do": func(q: float) -> void:
+		pivot.rotation.y = base_y + lerpf(1.1, -1.1, q)
+		pivot.position = at + (b - a).normalized() * 0.4 * sin(q * PI)})
+
+
+## A spear thrust out at the foe and drawn back.
+func _spear(a: Vector3, b: Vector3) -> void:
+	var pivot := Node3D.new()
+	add_child(pivot)
+	var at := a + Vector3(0, 0.8, 0)
+	var to := b + Vector3(0, 0.8, 0)
+	pivot.look_at_from_position(at, to, Vector3.UP)
+	kit._put(pivot, Vector3(0.05, 0.05, 1.8), WOOD, Vector3(0, 0, -0.6))
+	kit._put(pivot, Vector3(0.1, 0.1, 0.3), STEEL, Vector3(0, 0, -1.6))
+	var reach: float = maxf(0.0, at.distance_to(to) - 1.6)
+	bits.append({"node": pivot, "t": 0.22, "len": 0.22, "do": func(q: float) -> void:
+		pivot.position = at + (to - at).normalized() * reach * sin(q * PI)})
+
+
+## The weapon a foe holds over the cells it has marked, waiting to strike.
+func _raise(how: String, at: Vector2i, cells: Array) -> Node3D:
+	var n := Node3D.new()
 	add_child(n)
-	n.position = a
+	var mid := Vector3.ZERO
+	for c in cells:
+		mid += army_w(c)
+	mid /= maxf(1.0, cells.size())
+	match how:
+		"bite":  # jaws, open
+			n.position = mid + Vector3(0, 1.3, 0)
+			for up in [1, -1]:
+				var jaw := Node3D.new()
+				jaw.name = "up" if up > 0 else "down"
+				n.add_child(jaw)
+				jaw.position.y = up * 0.35
+				kit._put(jaw, Vector3(0.9, 0.12, 0.5), Color("7a4a4a"), Vector3(0, up * 0.08, 0))
+				for k in 4:
+					kit._put(jaw, Vector3(0.1, 0.16, 0.1), BONE, Vector3(-0.3 + k * 0.2, -up * 0.06, -0.18))
+		"scratch":  # three claws, raised
+			n.position = mid + Vector3(0.5, 1.6, -0.3)
+			n.rotation.z = 0.6
+			for k in 3:
+				kit._put(n, Vector3(0.07, 0.8, 0.07), BONE, Vector3(-0.2 + k * 0.2, 0, 0))
+		"cut":  # a long blade over the whole column
+			var length := cells.size() * S
+			n.position = mid + Vector3(0.0, 2.2, 0)
+			kit._put(n, Vector3(0.14, 0.06, length), Color("b8b4a8"), Vector3.ZERO)
+			kit._put(n, Vector3(0.5, 0.1, 0.12), Color("5a4a40"), Vector3(0, 0, -length / 2 - 0.1))
+		"shot":  # an arrow aimed from the foe at its cell
+			var from := foe_w(at) + Vector3(0, 1.1, 0)
+			var to := mid + Vector3(0, 0.6, 0)
+			n.look_at_from_position(from, to, Vector3.UP)
+			kit._put(n, Vector3(0.05, 0.05, 0.7), Color("e8dcc0"), Vector3.ZERO)
+			kit._put(n, Vector3(0.09, 0.09, 0.14), STEEL, Vector3(0, 0, -0.38))
+			n.set_meta("to", to)
+		"smash":  # a great maul over the whole row
+			var width := cells.size() * S
+			n.position = mid + Vector3(0, 3.2, 0)
+			kit._put(n, Vector3(width, 0.6, 0.7), Color("5c5a62"), Vector3.ZERO)
+			kit._put(n, Vector3(0.18, 1.6, 0.18), Color("5a4030"), Vector3(0, 1.0, 0))
+	n.set_meta("rest", n.position)
+	return n
+
+
+## The held weapon comes down.
+func _strike_with(n: Node3D, how: String, at: Vector2i, cells: Array) -> void:
+	var rest: Vector3 = n.get_meta("rest")
+	match how:
+		"bite":
+			var up: Node3D = n.get_node("up")
+			var down: Node3D = n.get_node("down")
+			bits.append({"node": n, "t": 0.3, "len": 0.3, "do": func(q: float) -> void:
+				var k := minf(1.0, q * 3.0)
+				up.position.y = lerpf(0.35, 0.02, k)
+				down.position.y = lerpf(-0.35, -0.02, k)
+				n.position = rest - Vector3(0, 0.6 * k, 0)})
+		"scratch":
+			bits.append({"node": n, "t": 0.25, "len": 0.25, "do": func(q: float) -> void:
+				var k := minf(1.0, q * 2.0)
+				n.position = rest + Vector3(-1.0 * k, -1.2 * k, 0.6 * k)})
+		"cut", "smash":
+			var low := 0.3 if how == "smash" else 0.15
+			bits.append({"node": n, "t": 0.35, "len": 0.35, "do": func(q: float) -> void:
+				var k := minf(1.0, q * 3.5)
+				n.position = Vector3(rest.x, lerpf(rest.y, low, k * k), rest.z)})
+		"shot":
+			var to: Vector3 = n.get_meta("to")
+			bits.append({"node": n, "from": n.position, "to": to, "t": 0.14, "len": 0.14})
+		_:
+			n.queue_free()
+
+
+func _arrow(a: Vector3, b: Vector3) -> void:
+	var n := Node3D.new()
+	add_child(n)
 	n.look_at_from_position(a, b, Vector3.UP)
+	kit._put(n, Vector3(0.05, 0.05, 0.7), Color("e8dcc0"), Vector3.ZERO)
+	kit._put(n, Vector3(0.09, 0.09, 0.14), STEEL, Vector3(0, 0, -0.38))
 	bits.append({"node": n, "from": a, "to": b, "t": 0.15, "len": 0.15})
 
 
@@ -230,10 +369,16 @@ func advance(dt: float) -> void:
 				mt.albedo_color = Color(1, 0.15, 0.1, 0.25 + 0.45 * q + 0.15 * pulse)
 			else:
 				mt.albedo_color.a = 0.0
+	for n in held.values():
+		var r: Vector3 = n.get_meta("rest")
+		n.position = r + Vector3(0, 0.08 * sin(sim.time * 6.0), 0)
 	for x in bits.duplicate():
 		x.t -= dt
-		var q: float = 1.0 - x.t / x.len
-		x.node.position = (x.from as Vector3).lerp(x.to, q)
+		var q: float = clampf(1.0 - x.t / x.len, 0.0, 1.0)
+		if x.has("do"):
+			(x.do as Callable).call(q)
+		else:
+			x.node.position = (x.from as Vector3).lerp(x.to, q)
 		if x.node is Label3D:
 			x.node.modulate.a = clampf(x.t * 3.0, 0.0, 1.0)
 		if x.t <= 0.0:
@@ -252,7 +397,7 @@ func _aim() -> void:
 		cam.look_at(Vector3(0, 0, -0.4), Vector3.UP)
 		cam.v_offset = -0.6
 	else:
-		cam.position = Vector3(0, 13.0, 3.6)
+		cam.position = Vector3(0, 16.5, 3.4)
 		cam.look_at(Vector3(0, 0, 0.0), Vector3.UP)
 		cam.v_offset = 0.0
 	if shake > 0.0:

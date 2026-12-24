@@ -33,16 +33,22 @@ A set battle screen in real time, like a Battle Network fight, where the army is
 - Soldiers strike on their own. Foes mark the cells they're about to hit (red, getting brighter and quicker), then hit
   whoever's still in them.
 - Waves of foes, one after another, until the army has fallen. Best wave shows on the menu.
+- Every blow shows its weapon: a sword swings, a spear thrusts, an arrow flies. A foe holds its weapon over the cells
+  it has marked (jaws, claws, a long blade over a column, an aimed arrow, a great maul over a row) and brings it down.
+- Each blow has its own sound (made in code, no sound files).
+- After a blow, a foe moves to an empty cell beside it.
 - No spells or abilities yet.
 
 ### My calls, to check (arena)
-- Grids: 4 columns x 3 rows each side. Army 9 (4 swords front, 3 spears, 2 bows) in 12 cells, so 3 gaps.
+- Grids: 5 columns x 4 rows each side (was 4 x 3). Army 9 (4 swords front, 3 spears, 2 bows) in 20 cells, so 11 gaps.
 - One soldier to a cell. Soldiers only strike up their own column: reach counts rows across the gap, so a sword must be
-  in the front row with a foe in theirs; a spear reaches 2 (from the second row, or to the foes' second row); a bow 5.
+  in the front row with a foe in theirs, straight ahead or diagonally (one column either side); a spear reaches 2
+  (from the second row, or to the foes' second row); a bow the whole column.
   Each strikes once a second. Same damage and health numbers as the crawl.
-- Foes' marks: rat - the front cell of its column (1.0 s warning); skeleton - its whole column (1.4 s); goblin archer -
+- Foes' marks: rat - the front cell of its column (1.0 s warning), biting and scratching in turn; skeleton - its whole column (1.4 s); goblin archer -
   one soldier's cell (1.2 s); brute - the fullest row (2.0 s). Then they rest a while.
-- Foes step up into the empty cell in front of them (toward the army) when not mid-blow.
+- Foes step up toward the army when a wave arrives; after each blow a foe moves to a random empty cell beside it
+  (any of the four ways).
 - Waves: 1 + wave number foes, tougher each wave; skeletons more from wave 3, brutes from wave 5.
   Survivors heal a quarter between waves. No new soldiers join.
 - Sliding is instant (no wait between slides); soldiers glide to their new cell on screen.
@@ -50,5 +56,5 @@ A set battle screen in real time, like a Battle Network fight, where the army is
 
 ## Code
 scripts/dungeon.gd makes a floor; sim.gd the turns (no drawing); view.gd the 3D picture; main.gd menu, buttons, HUD.
-arena.gd the arena's rules, arena_view.gd its picture.
+arena.gd the arena's rules, arena_view.gd its picture, sfx.gd the sounds.
 tests/crawl.gd, tests/arena.gd; tools/look.gd and look_arena.gd take pictures. update.gd / updater.gd: phone updates.
