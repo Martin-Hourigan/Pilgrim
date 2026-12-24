@@ -6,7 +6,7 @@ config_version=5
 
 config/name="Cohort"
 config/description="Lead an army through a dungeon, a step and a turn at a time."
-config/version="0.6"
+config/version="0.7"
 run/main_scene="res://scenes/main.tscn"
 config/icon="res://icon.png"
 boot_splash/bg_color=Color(0.05, 0.05, 0.08, 1)
