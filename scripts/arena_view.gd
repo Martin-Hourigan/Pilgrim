@@ -231,40 +231,78 @@ func _raise(how: String, at: Vector2i, cells: Array) -> Node3D:
 		mid += army_w(c)
 	mid /= maxf(1.0, cells.size())
 	match how:
-		"bite":  # jaws, open
-			n.position = mid + Vector3(0, 1.3, 0)
+		"bite":  # a rat's head, mouth open, over the cell
+			n.position = mid + Vector3(0, 1.6, -0.2)
+			n.scale = Vector3.ONE * 1.7
+			var fur := Color("7d7672")
+			kit._put(n, Vector3(0.75, 0.55, 0.6), fur, Vector3(0, 0.1, -0.35))  # skull
+			for x in [-1, 1]:
+				kit._put(n, Vector3(0.22, 0.3, 0.08), Color("c99a9a"), Vector3(x * 0.3, 0.5, -0.45))  # ears
+				kit._put(n, Vector3(0.1, 0.1, 0.06), Color("ff3a2a"), Vector3(x * 0.2, 0.3, -0.04))  # eyes
 			for up in [1, -1]:
 				var jaw := Node3D.new()
 				jaw.name = "up" if up > 0 else "down"
 				n.add_child(jaw)
-				jaw.position.y = up * 0.35
-				kit._put(jaw, Vector3(0.9, 0.12, 0.5), Color("7a4a4a"), Vector3(0, up * 0.08, 0))
-				for k in 4:
-					kit._put(jaw, Vector3(0.1, 0.16, 0.1), BONE, Vector3(-0.3 + k * 0.2, -up * 0.06, -0.18))
-		"scratch":  # three claws, raised
-			n.position = mid + Vector3(0.5, 1.6, -0.3)
-			n.rotation.z = 0.6
+				jaw.position = Vector3(0, 0.0, -0.1)
+				jaw.rotation.x = up * 0.5
+				kit._put(jaw, Vector3(0.5, 0.18, 0.7), fur if up > 0 else fur.darkened(0.2), Vector3(0, up * 0.09, 0.35))
+				kit._put(jaw, Vector3(0.44, 0.04, 0.6), Color("a0404a"), Vector3(0, 0.0, 0.33))  # mouth
+				for x in [-1, 1]:  # the big front teeth
+					kit._put(jaw, Vector3(0.1, 0.24, 0.07), Color("f0e0a0"), Vector3(x * 0.07, -up * 0.1, 0.66))
+				if up > 0:
+					kit._put(jaw, Vector3(0.14, 0.12, 0.1), Color("e08a9a"), Vector3(0, 0.12, 0.72))  # nose
+		"scratch":  # a rat's paw, claws out, raised to rake the cell
+			n.position = mid + Vector3(0.7, 1.7, -0.5)
+			n.rotation = Vector3(-0.5, 0.0, 0.5)
+			n.scale = Vector3.ONE * 1.7
+			kit._put(n, Vector3(0.55, 0.2, 0.5), Color("8a7f7a"), Vector3.ZERO)  # paw
+			kit._put(n, Vector3(0.3, 0.22, 0.6), Color("7d7672"), Vector3(0, 0, -0.5))  # leg
 			for k in 3:
-				kit._put(n, Vector3(0.07, 0.8, 0.07), BONE, Vector3(-0.2 + k * 0.2, 0, 0))
-		"cut":  # a long blade over the whole column
-			var length := cells.size() * S
-			n.position = mid + Vector3(0.0, 2.2, 0)
-			kit._put(n, Vector3(0.14, 0.06, length), Color("b8b4a8"), Vector3.ZERO)
-			kit._put(n, Vector3(0.5, 0.1, 0.12), Color("5a4a40"), Vector3(0, 0, -length / 2 - 0.1))
+				var x := -0.18 + k * 0.18
+				kit._put(n, Vector3(0.07, 0.07, 0.35), Color("f2ead8"), Vector3(x, -0.02, 0.4))
+				kit._put(n, Vector3(0.06, 0.06, 0.25), Color("f2ead8"), Vector3(x, -0.13, 0.62), Vector3(-0.9, 0, 0))
+		"cut":  # a sword laid over the whole column, point toward you
+			var length := cells.size() * S - 0.2
+			n.position = mid + Vector3(0, 2.4, 0)
+			var blade := length - 1.1
+			var steel := Color("c8ccd4")
+			kit._put(n, Vector3(0.36, 0.05, blade), steel, Vector3(0, 0, length / 2 - 0.9 - blade / 2))
+			kit._put(n, Vector3(0.08, 0.06, blade - 0.2), Color("8c919c"), Vector3(0, 0.01, length / 2 - 0.9 - blade / 2))  # fuller
+			kit._put(n, Vector3(0.26, 0.05, 0.26), steel, Vector3(0, 0, length / 2 - 0.9 + 0.02), Vector3(0, PI / 4, 0))  # point
+			var hilt := -length / 2
+			kit._put(n, Vector3(1.0, 0.12, 0.16), Color("4a4650"), Vector3(0, 0, hilt + 0.75))  # cross-guard
+			kit._put(n, Vector3(0.13, 0.13, 0.55), Color("5a3a28"), Vector3(0, 0, hilt + 0.4))  # grip
+			kit._put(n, Vector3(0.22, 0.22, 0.2), Color("4a4650"), Vector3(0, 0, hilt + 0.05))  # pommel
 		"shot":  # an arrow aimed from the foe at its cell
-			var from := foe_w(at) + Vector3(0, 1.1, 0)
+			var from := foe_w(at) + Vector3(0, 1.2, 0)
 			var to := mid + Vector3(0, 0.6, 0)
 			n.look_at_from_position(from, to, Vector3.UP)
-			kit._put(n, Vector3(0.05, 0.05, 0.7), Color("e8dcc0"), Vector3.ZERO)
-			kit._put(n, Vector3(0.09, 0.09, 0.14), STEEL, Vector3(0, 0, -0.38))
+			_arrow_shape(n, 2.4)
 			n.set_meta("to", to)
-		"smash":  # a great maul over the whole row
+		"smash":  # a great spiked club over the whole row
 			var width := cells.size() * S
-			n.position = mid + Vector3(0, 3.2, 0)
-			kit._put(n, Vector3(width, 0.6, 0.7), Color("5c5a62"), Vector3.ZERO)
-			kit._put(n, Vector3(0.18, 1.6, 0.18), Color("5a4030"), Vector3(0, 1.0, 0))
+			n.position = mid + Vector3(0, 3.0, 0)
+			var wood := Color("7a5232")
+			kit._put(n, Vector3(1.4, 0.22, 0.22), Color("4a2e1c"), Vector3(-width / 2 + 0.7, 0, 0))  # grip
+			for k in 5:  # thicker toward the end
+				var t := float(k) / 4.0
+				var th := lerpf(0.35, 0.85, t)
+				var x := lerpf(-width / 2 + 1.6, width / 2 - 0.5, t)
+				kit._put(n, Vector3((width - 1.6) / 5.0 + 0.05, th, th), wood.lightened(0.05 * (k % 2)), Vector3(x, 0, 0))
+				if k > 0:
+					for sd in [-1, 1]:
+						kit._put(n, Vector3(0.08, 0.3, 0.08), Color("b0b4bc"), Vector3(x, th / 2 + 0.1, sd * th * 0.25))
+						kit._put(n, Vector3(0.08, 0.08, 0.3), Color("b0b4bc"), Vector3(x + 0.15, 0, sd * (th / 2 + 0.1)))
+			kit._put(n, Vector3(0.1, 0.9, 0.9), Color("5c5a62"), Vector3(-width / 2 + 1.5, 0, 0))  # iron band
 	n.set_meta("rest", n.position)
 	return n
+
+
+func _arrow_shape(n: Node3D, k: float) -> void:
+	kit._put(n, Vector3(0.05, 0.05, 0.8) * k, Color("c8a878"), Vector3.ZERO)  # shaft
+	kit._put(n, Vector3(0.14, 0.04, 0.14) * k, STEEL, Vector3(0, 0, -0.44 * k), Vector3(0, PI / 4, 0))  # head
+	kit._put(n, Vector3(0.02, 0.14, 0.2) * k, Color("e04a3a"), Vector3(0, 0.06 * k, 0.34 * k))  # feathers
+	kit._put(n, Vector3(0.14, 0.02, 0.2) * k, Color("f0f0f0"), Vector3(0, 0, 0.34 * k))
 
 
 ## The held weapon comes down.
@@ -274,17 +312,19 @@ func _strike_with(n: Node3D, how: String, at: Vector2i, cells: Array) -> void:
 		"bite":
 			var up: Node3D = n.get_node("up")
 			var down: Node3D = n.get_node("down")
-			bits.append({"node": n, "t": 0.3, "len": 0.3, "do": func(q: float) -> void:
+			bits.append({"node": n, "t": 0.32, "len": 0.32, "do": func(q: float) -> void:
 				var k := minf(1.0, q * 3.0)
-				up.position.y = lerpf(0.35, 0.02, k)
-				down.position.y = lerpf(-0.35, -0.02, k)
-				n.position = rest - Vector3(0, 0.6 * k, 0)})
+				up.rotation.x = lerpf(0.5, -0.05, k)
+				down.rotation.x = lerpf(-0.5, 0.05, k)
+				n.position = rest - Vector3(0, 0.8 * k, 0)})
 		"scratch":
 			bits.append({"node": n, "t": 0.25, "len": 0.25, "do": func(q: float) -> void:
 				var k := minf(1.0, q * 2.0)
-				n.position = rest + Vector3(-1.0 * k, -1.2 * k, 0.6 * k)})
+				n.position = rest + Vector3(-1.3 * k, -1.4 * k, 0.9 * k)})
+			for c in cells:
+				_claw_marks(army_w(c))
 		"cut", "smash":
-			var low := 0.3 if how == "smash" else 0.15
+			var low := 0.45 if how == "smash" else 0.15
 			bits.append({"node": n, "t": 0.35, "len": 0.35, "do": func(q: float) -> void:
 				var k := minf(1.0, q * 3.5)
 				n.position = Vector3(rest.x, lerpf(rest.y, low, k * k), rest.z)})
@@ -295,13 +335,83 @@ func _strike_with(n: Node3D, how: String, at: Vector2i, cells: Array) -> void:
 			n.queue_free()
 
 
+## Three red rakes left on the floor of a cell.
+func _claw_marks(at: Vector3) -> void:
+	var n := Node3D.new()
+	add_child(n)
+	n.position = at + Vector3(0, 0.06, 0)
+	n.rotation.y = 0.7
+	for k in 3:
+		var m := MeshInstance3D.new()
+		var b := BoxMesh.new()
+		b.size = Vector3(0.08, 0.02, S * 0.8)
+		var mt := StandardMaterial3D.new()
+		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mt.albedo_color = Color(0.9, 0.1, 0.1, 0.9)
+		b.material = mt
+		m.mesh = b
+		m.position = Vector3(-0.22 + k * 0.22, 0, 0)
+		n.add_child(m)
+	bits.append({"node": n, "t": 0.8, "len": 0.8, "do": func(q: float) -> void:
+		for m in n.get_children():
+			((m.mesh as BoxMesh).material as StandardMaterial3D).albedo_color.a = 0.9 * (1.0 - q)})
+
+
 func _arrow(a: Vector3, b: Vector3) -> void:
 	var n := Node3D.new()
 	add_child(n)
 	n.look_at_from_position(a, b, Vector3.UP)
-	kit._put(n, Vector3(0.05, 0.05, 0.7), Color("e8dcc0"), Vector3.ZERO)
-	kit._put(n, Vector3(0.09, 0.09, 0.14), STEEL, Vector3(0, 0, -0.38))
+	_arrow_shape(n, 1.0)
 	bits.append({"node": n, "from": a, "to": b, "t": 0.15, "len": 0.15})
+
+
+## The joins between soldiers in a line, and a plate under each line's ends
+## (where a finger takes hold).
+func _links() -> void:
+	var used := 0
+	var plates := 0
+	for line in sim.lines:
+		for k in line.size():
+			var who = sim.army.get(line[k])
+			if who == null or not bodies.has(who):
+				continue
+			var a: Vector3 = bodies[who].node.position
+			if k == 0 or k == line.size() - 1:
+				var p := _pool(_plates, plates, Vector3(S * 0.55, 0.01, S * 0.55), Color("9a7a3a"))
+				p.position = Vector3(a.x, 0.015, a.z)
+				plates += 1
+			if k == 0:
+				continue
+			var prev = sim.army.get(line[k - 1])
+			if prev == null or not bodies.has(prev):
+				continue
+			var b: Vector3 = bodies[prev].node.position
+			var l := _pool(_joins, used, Vector3(0.16, 0.12, 1.0), Color("c9a24a"))
+			var mid := (a + b) / 2.0 + Vector3(0, 0.35, 0)
+			var dist := maxf(0.01, Vector2(a.x - b.x, a.z - b.z).length())
+			l.position = mid
+			l.rotation = Vector3(0, atan2(a.x - b.x, a.z - b.z), 0)
+			l.scale = Vector3(1, 1, dist)
+			used += 1
+	for i in range(used, _joins.size()):
+		_joins[i].visible = false
+	for i in range(plates, _plates.size()):
+		_plates[i].visible = false
+
+
+var _joins: Array = []
+var _plates: Array = []
+
+
+func _pool(pool: Array, i: int, size: Vector3, c: Color) -> MeshInstance3D:
+	while pool.size() <= i:
+		var m: MeshInstance3D = kit._box(size, c)
+		add_child(m)
+		pool.append(m)
+	var m: MeshInstance3D = pool[i]
+	m.visible = true
+	return m
 
 
 func _number(at: Vector3, t: String, c: Color) -> void:
@@ -342,6 +452,7 @@ func advance(dt: float) -> void:
 		n.position = base + lunge
 		b.flash = maxf(0.0, b.flash - dt)
 		n.scale = Vector3.ONE * float(n.get_meta("size", 1.0)) * (1.0 + 0.25 * b.flash / 0.15)
+	_links()
 	# the marks: brighter as the blow comes
 	var glow := {}
 	for p in sim.foes:

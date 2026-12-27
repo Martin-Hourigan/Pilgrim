@@ -156,7 +156,7 @@ func _see_arena() -> void:
 		_save()
 
 
-## A finger on a soldier, dragged far enough one way: it slides that way, and
+## A finger on the end of a line, dragged far enough one way: it moves that way (the line trailing behind), and
 ## the finger keeps hold of it.
 func _drag(at: Vector2) -> void:
 	if held == null or mode != "arena" or settings:
@@ -166,7 +166,7 @@ func _drag(at: Vector2) -> void:
 	if off.length() < px * 0.4:
 		return
 	var d := Vector2i(signi(int(off.x)), 0) if absf(off.x) > absf(off.y) else Vector2i(0, signi(int(off.y)))
-	if arena.slide(held, d):
+	if arena.drag(held, d):
 		held += d
 		anchor += Vector2(d) * px
 		_see_arena()
@@ -262,7 +262,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			return
 	if mode == "arena" and not settings:
 		var c = aview.cell_at(e.position)
-		if c != null and arena.army.has(c):
+		if c != null and arena.is_end(c):
 			held = c
 			anchor = e.position
 

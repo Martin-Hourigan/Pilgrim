@@ -1,7 +1,7 @@
 extends RefCounted
-## The arena: a set battle screen, in real time. The army fills a grid with a
-## few gaps; a soldier slides into a gap like a sliding puzzle (pushing the
-## ones between along). Soldiers strike on their own; foes mark the cells
+## The arena: a set battle screen, in real time. The army stands in lines on a
+## grid; drag either end of a line and the rest trail behind it like a snake.
+## A soldier falling mid-line splits it in two. Soldiers strike on their own; foes mark the cells
 ## they're about to hit, then hit whoever's still in them. Waves until the
 ## army's gone. After a blow a foe moves to a cell beside it. Cells are
 ## (column, row); row 0 is the row nearest the other side, on both sides.
@@ -19,11 +19,11 @@ const FOES := {
 	"a": {"mark": "shot", "wind": 1.2, "rest": 1.8},
 	"b": {"mark": "row", "wind": 2.0, "rest": 3.0},
 }
+## The lines at the start: [kind, cells from one end to the other].
 const START := [
-	["sword", "sword", "", "sword", "sword"],
-	["", "spear", "spear", "spear", ""],
-	["", "bow", "", "bow", ""],
-	["", "", "", "", ""],
+	["sword", [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0)]],
+	["spear", [Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1)]],
+	["bow", [Vector2i(1, 2), Vector2i(2, 2)]],
 ]
 ## How many rows across the gap a soldier reaches, up its column. Swords also
 ## reach the cells either side of the one in front.
@@ -52,6 +52,7 @@ class Foe extends RefCounted:
 
 var luck := RandomNumberGenerator.new()
 var army := {}  # cell -> Unit
+var lines: Array = []  # each an array of cells, end to end, joined
 var foes := {}  # cell -> Foe
 var wave := 0
 var slain := 0
@@ -64,10 +65,10 @@ var _ids := 0
 
 func _init(seed_ := 0) -> void:
 	luck.seed = seed_
-	for r in ROWS:
-		for c in COLS:
-			if START[r][c] != "":
-				army[Vector2i(c, r)] = unit(START[r][c])
+	for l in START:
+		for c in l[1]:
+			army[c] = unit(l[0])
+		lines.append((l[1] as Array).duplicate())
 	lull = 0.6
 
 
@@ -99,27 +100,66 @@ static func inside(p: Vector2i) -> bool:
 	return p.x >= 0 and p.x < COLS and p.y >= 0 and p.y < ROWS
 
 
-# ── Sliding ──────────────────────────────────────────────────────────────────
+# ── Dragging ─────────────────────────────────────────────────────────────────
 
-## Slides the soldier at p one cell toward d. If the next cell's taken, the
-## whole line up to the first gap that way moves along one. False if there's
-## no gap that way.
-func slide(p: Vector2i, d: Vector2i) -> bool:
-	if over or not army.has(p) or d == Vector2i.ZERO:
+## The line a cell is in, or -1.
+func line_of(p: Vector2i) -> int:
+	for i in lines.size():
+		if p in lines[i]:
+			return i
+	return -1
+
+
+## Is p an end of its line (where a finger can take hold)?
+func is_end(p: Vector2i) -> bool:
+	var i := line_of(p)
+	return i >= 0 and (lines[i][0] == p or lines[i][-1] == p)
+
+
+## Moves the end of a line at p one cell toward d, the rest following in its
+## steps. Only into an empty cell (or the cell its other end is leaving).
+## False if it can't go.
+func drag(p: Vector2i, d: Vector2i) -> bool:
+	if over or d == Vector2i.ZERO or not is_end(p):
 		return false
-	var line: Array = [p]
+	var i := line_of(p)
+	var line: Array = lines[i]
+	if line[0] != p:
+		line.reverse()
 	var q := p + d
-	while inside(q) and army.has(q):
-		line.append(q)
-		q += d
-	if not inside(q):
+	var tail_leaving: bool = line.size() > 2 and q == line[-1]
+	if not inside(q) or (army.has(q) and not tail_leaving):
 		return false
-	for i in range(line.size() - 1, -1, -1):
-		var a: Vector2i = line[i]
-		army[a + d] = army[a]
-		army.erase(a)
-		events.append({"what": "slide", "who": army[a + d], "from": a, "to": a + d})
+	var who: Array = []
+	for c in line:
+		who.append(army[c])
+	for c in line:
+		army.erase(c)
+	var moved: Array = [q]
+	moved.append_array(line.slice(0, line.size() - 1))
+	for k in moved.size():
+		army[moved[k]] = who[k]
+		events.append({"what": "slide", "who": who[k], "from": line[k], "to": moved[k]})
+	lines[i] = moved
 	return true
+
+
+## A soldier gone from cell c: its line loses it, splitting in two if it was
+## in the middle.
+func _cut(c: Vector2i) -> void:
+	var i := line_of(c)
+	if i < 0:
+		return
+	var line: Array = lines[i]
+	var k := line.find(c)
+	var a: Array = line.slice(0, k)
+	var b: Array = line.slice(k + 1)
+	lines.remove_at(i)
+	for part in [a, b]:
+		if not part.is_empty():
+			lines.append(part)
+	if not a.is_empty() and not b.is_empty():
+		events.append({"what": "split", "at": c})
 
 
 # ── Time ─────────────────────────────────────────────────────────────────────
@@ -242,6 +282,7 @@ func _land(p: Vector2i, f: Foe) -> void:
 		events.append({"what": "hurt", "who": m, "at": c, "dmg": dmg})
 		if m.hp <= 0.0:
 			army.erase(c)
+			_cut(c)
 			events.append({"what": "fall", "who": m, "at": c})
 	if army.is_empty():
 		over = true

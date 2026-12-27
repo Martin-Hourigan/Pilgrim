@@ -1,6 +1,6 @@
 extends "res://tests/suite.gd"
 ## The arena: sliding, striking, marks and dodging, waves, the screen.
-##   python tools/test.py arena  (or arena:slides,strikes,...)
+##   python tools/test.py arena  (or arena:lines,strikes,...)
 
 const Arena = preload("res://scripts/arena.gd")
 
@@ -12,33 +12,41 @@ func _initialize() -> void:
 
 func _go() -> void:
 	await process_frame
-	await run_sections("arena", ["slides", "strikes", "marks", "waves", "screen"])
+	await run_sections("arena", ["lines", "strikes", "marks", "waves", "screen"])
 
 
 ## An arena with just these soldiers ({cell: kind}) and foes, no wave coming.
 func made(men: Dictionary, foes_: Dictionary) -> Arena:
 	var a := Arena.new(1)
 	a.army.clear()
+	a.lines.clear()
 	for p in men:
 		a.army[p] = a.unit(men[p])
+		a.lines.append([p])
 	for p in foes_:
 		a.foes[p] = a.foe(foes_[p])
 	a.lull = 999.0
 	return a
 
 
-func _slides() -> void:
+func _lines() -> void:
 	var a := Arena.new(1)
-	check(a.army.size() == 9 and Arena.COLS * Arena.ROWS == 20, "starts with 9 soldiers in 20 cells")
-	var s = a.army[Vector2i(3, 1)]
-	check(a.slide(Vector2i(3, 1), Vector2i(1, 0)) and a.army[Vector2i(4, 1)] == s and not a.army.has(Vector2i(3, 1)), "a soldier slides into the gap beside it")
-	var s1 = a.army[Vector2i(1, 1)]
-	var s2 = a.army[Vector2i(2, 1)]
-	check(a.slide(Vector2i(1, 1), Vector2i(1, 0)) and a.army[Vector2i(2, 1)] == s1 and a.army[Vector2i(3, 1)] == s2, "the line between slides along with it")
-	check(not a.slide(Vector2i(3, 0), Vector2i(1, 0)), "no gap that way: nothing moves")
-	check(not a.slide(Vector2i(0, 0), Vector2i(0, -1)), "not off the edge")
-	check(not a.slide(Vector2i(0, 3), Vector2i(1, 0)), "not from an empty cell")
-	check(a.army.size() == 9, "still 9")
+	check(a.army.size() == 9 and a.lines.size() == 3, "starts with 9 soldiers in 3 lines")
+	var s3 = a.army[Vector2i(3, 0)]
+	var s2 = a.army[Vector2i(2, 0)]
+	var s0 = a.army[Vector2i(0, 0)]
+	check(a.drag(Vector2i(3, 0), Vector2i(1, 0)) and a.army[Vector2i(4, 0)] == s3 and a.army[Vector2i(3, 0)] == s2
+		and a.army[Vector2i(1, 0)] == s0 and not a.army.has(Vector2i(0, 0)), "an end dragged: the line trails behind")
+	check(not a.drag(Vector2i(2, 1), Vector2i(0, 1)), "the middle of a line can't be dragged")
+	check(not a.drag(Vector2i(1, 1), Vector2i(0, -1)), "not into another soldier")
+	check(not a.drag(Vector2i(4, 0), Vector2i(0, -1)), "not off the edge")
+	check(a.drag(Vector2i(1, 2), Vector2i(0, 1)) and a.army.has(Vector2i(1, 3)) and a.army.has(Vector2i(1, 2)) and not a.army.has(Vector2i(2, 2)),
+		"round a corner, the tail follows")
+	check(a.drag(Vector2i(1, 0), Vector2i(0, 1)) == false, "into its own middle: no")
+	a.army.erase(Vector2i(2, 1))
+	a._cut(Vector2i(2, 1))
+	check(a.lines.size() == 4 and a.is_end(Vector2i(1, 1)) and a.is_end(Vector2i(3, 1)), "one falling mid-line splits it in two")
+	check(a.army.size() == 8, "8 left")
 
 
 func _strikes() -> void:
@@ -82,8 +90,8 @@ func _marks() -> void:
 	b.step(0.02)
 	check(b.foes.values()[0].marks.size() == Arena.ROWS, "a skeleton marks its whole column")
 	var one = b.army[Vector2i(0, 0)]
-	b.slide(Vector2i(0, 0), Vector2i(1, 0))
-	b.slide(Vector2i(0, 1), Vector2i(1, 0))
+	b.drag(Vector2i(0, 0), Vector2i(1, 0))
+	b.drag(Vector2i(0, 1), Vector2i(1, 0))
 	for i in 40:
 		b.step(0.05)
 	check(one.hp == one.max_hp and b.army.size() == 3, "slid out of it in time: unhurt")
@@ -113,7 +121,7 @@ func _screen() -> void:
 	g.fight()
 	await frames(3)
 	check(g.mode == "arena" and g.aview.visible, "the arena")
-	var from := Vector2i(2, 1)
+	var from := Vector2i(3, 1)
 	var s = g.arena.army[from]
 	var at: Vector2 = g.aview.cam.unproject_position(g.aview.army_w(from))
 	check(g.aview.cell_at(at) == from, "the cell under a finger")
@@ -124,7 +132,7 @@ func _screen() -> void:
 	var d := InputEventScreenDrag.new()
 	d.position = at + Vector2(g.aview.cell_px() * 0.8, 0)
 	g._unhandled_input(d)
-	check(g.arena.army.get(Vector2i(3, 1)) == s, "dragged right: it slides right")
+	check(g.arena.army.get(Vector2i(4, 1)) == s, "an end dragged right: it moves right")
 	for i in 60:
 		await process_frame
 	check(g.aview.bodies.size() >= g.arena.army.size(), "everyone's drawn")

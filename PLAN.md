@@ -26,15 +26,17 @@ A rogue-style dungeon crawl on a grid, with the turning and stepping of a first-
 - Foes attack whichever rank is next to them, so a column strung out through a room can be hit from the side.
 
 ## ARENA mode (built 2026-12-23, first pass)
-A set battle screen in real time, like a Battle Network fight, where the army is a sliding block puzzle.
+A set battle screen in real time, like a Battle Network fight. (v0.6-0.7: the army was a sliding block puzzle; since
+v0.8 it stands in lines you drag like snakes.)
 - The army fills a grid near you, with a few empty cells; the foes stand on their own grid across a gap.
-- Drag a soldier toward a gap and it slides in; if soldiers are in the way, the whole line up to the gap moves along
-  one, like a sliding puzzle. Keep dragging and the same soldier keeps sliding.
+- The army stands in lines, joined. Drag either end of a line and the rest trail behind it like a snake, each taking
+  the cell the one ahead left. The middle can't be grabbed. A soldier falling mid-line splits it into two lines.
+- Ends of lines have a plate under them; the joins show as bars between soldiers.
 - Soldiers strike on their own. Foes mark the cells they're about to hit (red, getting brighter and quicker), then hit
   whoever's still in them.
 - Waves of foes, one after another, until the army has fallen. Best wave shows on the menu.
 - Every blow shows its weapon: a sword swings, a spear thrusts, an arrow flies. A foe holds its weapon over the cells
-  it has marked (jaws, claws, a long blade over a column, an aimed arrow, a great maul over a row) and brings it down.
+  it has marked (a rat's open jaws, a rat's paw with claws out, a sword laid over a column, an aimed arrow, a spiked club over a row) and brings it down.
 - Each blow has its own sound (made in code, no sound files).
 - After a blow, a foe moves to an empty cell beside it.
 - No spells or abilities yet.
@@ -51,7 +53,10 @@ A set battle screen in real time, like a Battle Network fight, where the army is
   (any of the four ways).
 - Waves: 1 + wave number foes, tougher each wave; skeletons more from wave 3, brutes from wave 5.
   Survivors heal a quarter between waves. No new soldiers join.
-- Sliding is instant (no wait between slides); soldiers glide to their new cell on screen.
+- Lines at the start: 4 swords, 3 spears, 2 bows, each kind its own line.
+- Moving is instant (no wait between steps); soldiers glide to their new cell on screen. An end can step into the
+  cell its own other end is leaving.
+- Lines never join back together.
 - Camera fixed above and behind the army, looking across at the foes.
 
 ## Code
