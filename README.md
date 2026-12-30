@@ -1,5 +1,5 @@
-# Cohort (placeholder name)
+# New game (no name yet)
 
-A grid dungeon crawl where you lead an army, step by step and turn by turn, seen from above and behind.
+A side-on Salt and Sanctuary-style soulslike played in steps, like Pack-hero side-on. See PLAN.md.
 
-Android: get the APK from [Releases](https://github.com/Martin-Hourigan/Pilgrim/releases/latest).
+Tests: `python tools/test.py`. Release: `python tools/release.py X.Y "notes"`.
