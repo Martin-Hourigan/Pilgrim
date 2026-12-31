@@ -23,6 +23,10 @@ var cam := Vector2.ZERO
 var time := 0.0
 var bits: Array = []  # {kind, at, t, text, c}: numbers, sparks
 var font: Font
+## A plain strip of floor with no map, for showing the animations
+## (tools/anims.gd): its rect in the world, and names under the units.
+var stage := Rect2()
+var names := {}  # unit -> label
 
 
 func _ready() -> void:
@@ -87,6 +91,9 @@ func lights() -> Array:
 func _draw() -> void:
 	if sim == null:
 		return
+	if stage.size != Vector2.ZERO:
+		_stage()
+		return
 	aim_camera()
 	var x0 := maxi(0, floori(cam.x / Shadow.T))
 	var y0 := maxi(0, floori(cam.y / Shadow.T))
@@ -145,6 +152,21 @@ func _draw() -> void:
 			for i in 6:
 				var a := TAU * i / 6.0 + time
 				draw_rect(Rect2((b.at + Vector2(cos(a), sin(a)) * (3.0 + 10.0 * (1.0 - b.t / 0.3))).round(), Vector2(1, 1)), b.c)
+
+
+func _stage() -> void:
+	position = -stage.position
+	draw_rect(stage, WALL)
+	var floor_y := stage.end.y - 16.0
+	draw_rect(Rect2(stage.position.x, floor_y, stage.size.x, 16.0), ROCK)
+	draw_rect(Rect2(stage.position.x, floor_y, stage.size.x, 1.0), ROCK_TOP)
+	_warnings()
+	for f in sim.foes:
+		_unit(f)
+	_unit(sim.hero)
+	_shots()
+	for u in names:
+		_label(Vector2(u.pos.x, floor_y + 11.0), names[u], Color("cfc6b8"))
 
 
 func _label(at: Vector2, text: String, c: Color) -> void:
