@@ -87,3 +87,11 @@ MY CALLS: twice the pull down (0.6 -> 1.2 px a step), so ~25 px up (3 squares) a
 ~13 steps in the air instead of ~24. The ledge before the raised ground moved down to
 one jump high so the level's still passable; the archer's ledge and the arena ledges
 are now out of reach until there are staircases.
+
+## STRIDE AND JUMP LEGS (2026-12-31)
+DECIDED (Martin): up and down in the step, walking vs running feel; more leg frames in the jump.
+MY CALLS: the hip drops until the lower foot touches the ground, so the bob comes from
+the legs themselves (whole pixels). Anything moving 2.5 px a step or more (for its size)
+gets the quicker stride (wider legs, knees up, a slight lean): that's the hero; soldiers
+and the knight get the slow walk. Jump legs blend by rising/falling speed: push off
+(back leg trailing), tucked over the top, reaching down; 2 steps of crouch on landing.

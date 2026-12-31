@@ -241,18 +241,34 @@ func _unit(u) -> void:
 	var p: Vector2 = drawn_at(u)
 	var o: Dictionary = sim.look(u, sim.lerp_pose(u.was_pose, u.pose, t))
 	var rot: Dictionary = o.rot
-	# legs: a walk, or tucked in the air
+	# legs: a walk (a slow one, or a quicker stride), the jump by how fast
+	# he's rising or falling, a crouch on landing
 	var ph: float = u.walked * 0.35
+	var grounded := true
 	if u.air:
-		rot["thigh_f"] = deg_to_rad(-35)
-		rot["shin_f"] = deg_to_rad(45)
-		rot["thigh_b"] = deg_to_rad(20)
-		rot["shin_b"] = deg_to_rad(30)
+		grounded = false
+		var j := _jump_legs(u.vel.y)
+		for k in j:
+			rot[k] = j[k]
 	elif u.moving or (u == sim.hero and sim.hold != 0 and u.cur.is_empty()):
-		rot["thigh_f"] = sin(ph) * 0.55
-		rot["shin_f"] = maxf(0.0, sin(ph + 1.4)) * 0.7
-		rot["thigh_b"] = -sin(ph) * 0.55
-		rot["shin_b"] = maxf(0.0, -sin(ph + 1.4)) * 0.7
+		var quick: bool = u.pace / u.scale >= 2.5
+		var swing := 0.7 if quick else 0.45
+		var knee := 1.2 if quick else 0.6
+		rot["thigh_f"] = sin(ph) * swing
+		rot["shin_f"] = maxf(0.0, sin(ph + 1.4)) * knee
+		rot["thigh_b"] = -sin(ph) * swing
+		rot["shin_b"] = maxf(0.0, -sin(ph + 1.4)) * knee
+		if quick:
+			rot["torso"] = float(rot.get("torso", 0.0)) + 0.12
+	elif u.land > 0 and u.cur.get("k", "") != "roll":
+		var d := 1.0 if u.land >= 2 else 0.5
+		rot["thigh_f"] = deg_to_rad(-55) * d
+		rot["shin_f"] = deg_to_rad(85) * d
+		rot["thigh_b"] = deg_to_rad(-25) * d
+		rot["shin_b"] = deg_to_rad(70) * d
+	if grounded and u.cur.get("k", "") != "roll":
+		# the hip comes down until the lower foot is on the ground
+		p.y += roundf(_hip_drop(rot) * u.scale)
 	var c: Dictionary = u.cur
 	var r: Transform2D = sim.root(u, p, u.face)
 	if c.get("k", "") == "roll":
@@ -289,6 +305,41 @@ func _unit(u) -> void:
 		if int(time * 8.0) % 2 == 0:
 			draw_rect(Rect2((p + Vector2(-2, -u.h * u.scale - 3)).round(), Vector2(1, 1)), col)
 			draw_rect(Rect2((p + Vector2(2, -u.h * u.scale * 0.6)).round(), Vector2(1, 1)), col)
+
+
+## Leg angles in the air: pushing off (back leg trailing), tucked over the
+## top, reaching down to land; blended by vy (px a step, minus up).
+const JUMP_KEYS := [
+	[-7.0, {"thigh_f": -60.0, "shin_f": 75.0, "thigh_b": 30.0, "shin_b": 15.0}],
+	[-2.5, {"thigh_f": -70.0, "shin_f": 100.0, "thigh_b": -15.0, "shin_b": 85.0}],
+	[1.0, {"thigh_f": -55.0, "shin_f": 95.0, "thigh_b": -35.0, "shin_b": 95.0}],
+	[5.0, {"thigh_f": -25.0, "shin_f": 25.0, "thigh_b": 0.0, "shin_b": 40.0}],
+]
+
+
+static func _jump_legs(vy: float) -> Dictionary:
+	var a: Array = JUMP_KEYS[0]
+	var b: Array = JUMP_KEYS[0]
+	for i in JUMP_KEYS.size():
+		b = JUMP_KEYS[i]
+		if vy <= float(b[0]):
+			break
+		a = b
+	var k := 0.0 if float(b[0]) == float(a[0]) else clampf((vy - float(a[0])) / (float(b[0]) - float(a[0])), 0.0, 1.0)
+	var out := {}
+	for n in a[1]:
+		out[n] = deg_to_rad(lerpf(float(a[1][n]), float(b[1][n]), k))
+	return out
+
+
+## How far the hip sits below standing, with these leg angles.
+static func _hip_drop(rot: Dictionary) -> float:
+	var reach := 0.0
+	for s in ["_f", "_b"]:
+		var t: float = rot.get("thigh" + s, 0.0)
+		var k: float = rot.get("shin" + s, 0.0)
+		reach = maxf(reach, 5.0 * cos(t) + 5.2 * cos(t + k))
+	return 10.2 - reach
 
 
 func _shots() -> void:

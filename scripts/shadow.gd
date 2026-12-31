@@ -163,6 +163,8 @@ class Unit extends RefCounted:
 	var home := Vector2.ZERO
 	var walked := 0.0  # (for the legs)
 	var moving := false
+	var pace := 0.0  # px it walked this step
+	var land := 0  # steps left crouched from landing
 	var pose := {}  # the weapon arm now (see HOLDS), and a step ago
 	var was_pose := {}
 	var gear := ""  # its weapon, when not the usual (the animations demo)
@@ -587,6 +589,7 @@ func step() -> void:
 		u.was_face = u.face
 		u.was_pose = u.pose
 		u.moving = false
+		u.land = maxi(0, u.land - 1)
 		u.hit_flash = maxi(0, u.hit_flash - 1)
 	for s in shots:
 		s.was = s.pos
@@ -595,6 +598,7 @@ func step() -> void:
 		hero.face = hold
 		_move_x(hero, hold * HERO.walk)
 		hero.walked += HERO.walk
+		hero.pace = HERO.walk
 		hero.moving = true
 	elif hero.air and hero.cur.is_empty() and hold != 0:
 		hero.face = hold
@@ -785,6 +789,8 @@ func _fall(u: Unit) -> void:
 				ny = (floori((ny - u.h) / T) + 1) * T + u.h
 				u.vel.y = 0.0
 	u.pos.y = ny
+	if not u.air:
+		u.land = 2
 	if not u.air and u == hero:
 		events.append({"what": "land"})
 
@@ -1112,4 +1118,5 @@ func _walk(f: Unit, px: float) -> void:
 		return  # (won't walk off an edge)
 	_move_x(f, f.face * px)
 	f.walked += px
+	f.pace = px
 	f.moving = true
