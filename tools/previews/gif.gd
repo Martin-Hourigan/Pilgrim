@@ -136,3 +136,12 @@ func _scene_jump() -> void:
 	await run(12)
 	s.hold = 0
 	await run(5)
+
+
+## A long held run, for the stride.
+func _scene_run() -> void:
+	s.foes.clear()
+	s.hold = 1
+	await run(24)
+	s.hold = 0
+	await run(4)

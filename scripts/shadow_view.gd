@@ -255,12 +255,14 @@ func _unit(u) -> void:
 		if quick:
 			# a slow, long stride: 6 steps a leg, smooth between steps
 			ph = (float(u.strides) - 1.0 + t) * PI / RUN_STRIDE
-		var swing := 0.7 if quick else 0.45
-		var knee := 1.2 if quick else 0.6
-		rot["thigh_f"] = sin(ph) * swing
-		rot["shin_f"] = maxf(0.0, sin(ph + 1.4)) * knee
-		rot["thigh_b"] = -sin(ph) * swing
-		rot["shin_b"] = maxf(0.0, -sin(ph + 1.4)) * knee
+		var swing := 0.9 if quick else 0.45
+		var knee := 1.6 if quick else 1.0
+		var lf := _gait(ph, swing, knee)
+		var lb := _gait(ph + PI, swing, knee)
+		rot["thigh_f"] = lf[0]
+		rot["shin_f"] = lf[1]
+		rot["thigh_b"] = lb[0]
+		rot["shin_b"] = lb[1]
 		if quick:
 			rot["torso"] = float(rot.get("torso", 0.0)) + 0.12
 	elif u.land > 0 and u.cur.get("k", "") != "roll":
@@ -311,6 +313,13 @@ func _unit(u) -> void:
 
 
 const RUN_STRIDE := 6.0  # steps for one leg to come through when running
+
+
+## One leg at stride phase ph: on the ground it sweeps back nearly straight;
+## coming forward the knee lifts and the foot clears the ground.
+static func _gait(ph: float, swing: float, knee: float) -> Array:
+	var lift := maxf(0.0, -cos(ph))
+	return [swing * sin(ph) - lift * swing, knee * lift + 0.1 * (1.0 - lift)]
 
 
 ## Leg angles in the air: pushing off (back leg trailing), tucked over the
