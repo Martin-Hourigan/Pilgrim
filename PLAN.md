@@ -55,4 +55,4 @@ COHORT was scrapped 2026-12-31; this project (folder, phone updates, menu, setti
 scripts/shadow.gd the rules (no drawing); shadow_view.gd the picture; main.gd menu, buttons, HUD, input;
 level_map.gd the map (tools/make_level.py writes it); rig_art.gd draws rigs (copied from Pack-hero).
 art/*.rig.json from tools/make_rigs.py (one-off: don't run it again once a rig's been edited in the puppet editor).
-tests/shadow.gd (python tools/test.py shadow); tools/look.gd takes pictures.
+tests/shadow.gd (python tools/test.py shadow); tools/look.gd takes pictures; tools/previews/gif.gd + gif.py make GIFs of the game as it plays (shown before a release).
