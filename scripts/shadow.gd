@@ -308,7 +308,7 @@ func _foe_awake() -> bool:
 func busy() -> bool:
 	if not hero.alive():
 		return false
-	return not hero.cur.is_empty() or hero.air or hero.hurt > 0 or hold != 0 or not shots.is_empty()
+	return not hero.cur.is_empty() or hero.air or hero.hurt > 0 or hold != 0
 
 
 func idle() -> bool:
