@@ -253,8 +253,8 @@ func _unit(u) -> void:
 	elif u.moving or (u == sim.hero and sim.hold != 0 and u.cur.is_empty()):
 		var quick: bool = u.pace / u.scale >= 2.5
 		if quick:
-			# one leg comes through each step, the other the next
-			ph = (float(u.strides) - 1.0 + t) * PI + PI / 2.0
+			# a slow, long stride: 6 steps a leg, smooth between steps
+			ph = (float(u.strides) - 1.0 + t) * PI / RUN_STRIDE
 		var swing := 0.7 if quick else 0.45
 		var knee := 1.2 if quick else 0.6
 		rot["thigh_f"] = sin(ph) * swing
@@ -308,6 +308,9 @@ func _unit(u) -> void:
 		if int(time * 8.0) % 2 == 0:
 			draw_rect(Rect2((p + Vector2(-2, -u.h * u.scale - 3)).round(), Vector2(1, 1)), col)
 			draw_rect(Rect2((p + Vector2(2, -u.h * u.scale * 0.6)).round(), Vector2(1, 1)), col)
+
+
+const RUN_STRIDE := 6.0  # steps for one leg to come through when running
 
 
 ## Leg angles in the air: pushing off (back leg trailing), tucked over the
