@@ -45,6 +45,8 @@ var wanted_t := 0.0
 var picked := -1  # the aimed card picked, waiting for a point
 var fingers := {}  # touch index -> -1 / 1 (holding walk)
 var keys_hold := 0
+var was_h := 0  # the walk held last frame
+var owed := 0  # a walk press that hasn't had its step yet: -1 / 1
 var told := ""
 var told_t := 0.0
 var died_t := 0.0
@@ -174,6 +176,13 @@ func _process(dt: float) -> void:
 	var h := keys_hold
 	for k in fingers:
 		h = fingers[k]
+	if h != 0 and h != was_h:
+		owed = h  # a fresh press always gets one step, however short
+		if not sim.busy():
+			acc = 0.0
+	was_h = h
+	if h == 0 and owed != 0:
+		h = owed
 	sim.hold = h if sim.hero.alive() else 0
 	if wanted.is_valid():
 		wanted_t -= dt
@@ -185,7 +194,10 @@ func _process(dt: float) -> void:
 		acc += dt
 		while acc >= STEP_T:
 			acc -= STEP_T
+			var walked: bool = sim.idle() or sim.hero.air
 			sim.step()
+			if walked:
+				owed = 0
 			_see()
 			if not sim.busy():
 				acc = 0.0
