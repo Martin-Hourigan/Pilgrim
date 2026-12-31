@@ -145,3 +145,24 @@ func _scene_run() -> void:
 	await run(24)
 	s.hold = 0
 	await run(4)
+
+
+## A shield held up, a soldier's blows blocked, then lowered.
+func _scene_block() -> void:
+	s.hero.pos = Vector2(41 * 8, 24 * 8)
+	s.hero.was = s.hero.pos
+	s.blocks = 5
+	await run(2)
+	s.toggle_guard()
+	for i in 6:
+		await pic()
+	foe("soldier", 30)
+	for i in 60:
+		s.wait()
+		await run(1)
+		if s.blocks <= 3:
+			break
+	await run(4)
+	s.toggle_guard()
+	for i in 6:
+		await pic()

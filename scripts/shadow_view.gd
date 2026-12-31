@@ -29,6 +29,10 @@ var stage := Rect2()
 var names := {}  # unit -> label
 
 
+const RAISE_T := 0.15  # seconds to raise the shield
+var cover := 0.0  # how far the hero's shield is up
+
+
 func _ready() -> void:
 	font = ThemeDB.fallback_font
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -36,6 +40,10 @@ func _ready() -> void:
 
 func _process(dt: float) -> void:
 	time += dt
+	if sim != null:
+		# the shield comes up (or down) in real time: GUARD costs no steps
+		var up: bool = sim.guard and String(sim.hero.cur.get("k", "wait")) == "wait"
+		cover = move_toward(cover, 1.0 if up else 0.0, dt / RAISE_T)
 	for b in bits.duplicate():
 		b.t -= dt
 		if b.t <= 0.0:
@@ -239,7 +247,13 @@ func _unit(u) -> void:
 	if u.dead and u != sim.hero:
 		return
 	var p: Vector2 = drawn_at(u)
-	var o: Dictionary = sim.look(u, sim.lerp_pose(u.was_pose, u.pose, t))
+	var pz: Dictionary = sim.lerp_pose(u.was_pose, u.pose, t)
+	pz["cover"] = 0.0
+	if u == sim.hero and cover > 0.0:
+		# guarding: the sword drawn back behind the shield, or upright without one
+		pz = sim.lerp_pose(pz, sim.SHIELD_POSE if sim.blocks > 0 else sim.GUARD_POSE, smoothstep(0.0, 1.0, cover))
+		pz["cover"] = cover if sim.blocks > 0 else 0.0
+	var o: Dictionary = sim.look(u, pz)
 	var rot: Dictionary = o.rot
 	# legs: a walk (a slow one, or a quicker stride), the jump by how fast
 	# he's rising or falling, a crouch on landing
@@ -265,6 +279,13 @@ func _unit(u) -> void:
 		rot["shin_b"] = lb[1]
 		if quick:
 			rot["torso"] = float(rot.get("torso", 0.0)) + 0.12
+	elif u.land == 0 and float(pz.cover) > 0.0 and String(u.cur.get("k", "wait")) == "wait":
+		# braced behind the shield
+		var k := smoothstep(0.0, 1.0, float(pz.cover))
+		rot["thigh_f"] = deg_to_rad(-24.0) * k
+		rot["shin_f"] = deg_to_rad(20.0) * k
+		rot["thigh_b"] = deg_to_rad(20.0) * k
+		rot["shin_b"] = deg_to_rad(14.0) * k
 	elif u.land > 0 and u.cur.get("k", "") != "roll":
 		var d := 1.0 if u.land >= 2 else 0.5
 		rot["thigh_f"] = deg_to_rad(-55) * d

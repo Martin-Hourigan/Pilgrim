@@ -95,3 +95,11 @@ the legs themselves (whole pixels). Anything moving 2.5 px a step or more (for i
 gets the quicker stride (wider legs, knees up, a slight lean), twice as slow as first built: 6 steps a leg (12 a full stride), smooth between steps: that's the hero; soldiers
 and the knight get the slow walk. Jump legs blend by rising/falling speed: push off
 (back leg trailing), tucked over the top, reaching down; 2 steps of crouch on landing.
+
+## SHIELD HELD UP (2026-12-31)
+DECIDED (Martin): a shield-held-up animation for blocking.
+MY CALLS: GUARD with a SHIELD raises it in front of his face and chest (0.15 s, in real
+time, since GUARD costs no steps), turned toward the blow (drawn wider), the sword drawn
+back behind it, legs braced, a slight lean in. A blocked blow knocks the shield back for
+2 steps. Lowering is the same in reverse. GUARD without a shield (sword upright) now also
+moves in real time instead of waiting for the next step.

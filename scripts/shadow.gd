@@ -47,6 +47,8 @@ const HOLDS := {
 	"bow": {"h": Vector2(5.5, 3.5), "e": 0.0},
 }
 const GUARD_POSE := {"h": Vector2(4.2, 1.0), "e": -84.0}  # upright in front of him
+const SHIELD_POSE := {"h": Vector2(0.4, 4.8), "e": -66.0, "y": -40.0}  # the sword drawn back behind the raised shield
+const SHIELD_UP := Vector2(4.6, -0.2)  # the shield hand, from the back shoulder, held up
 
 ## MOVES: keys [steps, pose (null = the hold), part]: w = wind-up (drawn back
 ## quickly, slowing to a stop), s = the strike (the blade live, fast), r =
@@ -166,6 +168,7 @@ class Unit extends RefCounted:
 	var pace := 0.0  # px it walked this step
 	var strides := 0  # steps walked (a quick stride swaps legs every step)
 	var land := 0  # steps left crouched from landing
+	var jolt := 0  # steps left of the shield knocked back by a blocked blow
 	var pose := {}  # the weapon arm now (see HOLDS), and a step ago
 	var was_pose := {}
 	var gear := ""  # its weapon, when not the usual (the animations demo)
@@ -591,6 +594,7 @@ func step() -> void:
 		u.was_pose = u.pose
 		u.moving = false
 		u.land = maxi(0, u.land - 1)
+		u.jolt = maxi(0, u.jolt - 1)
 		u.hit_flash = maxi(0, u.hit_flash - 1)
 	for s in shots:
 		s.was = s.pos
@@ -633,7 +637,9 @@ func _act(u: Unit) -> void:
 		u.hurt -= 1
 		return
 	if u.cur.is_empty():
-		var want: Dictionary = GUARD_POSE if (u == hero and guard and blocks <= 0) else hold_of(u)
+		var want: Dictionary = hold_of(u)
+		if u == hero and guard:
+			want = SHIELD_POSE if blocks > 0 else GUARD_POSE
 		u.pose = lerp_pose(u.pose, want, 0.5)
 		return
 	var c := u.cur
@@ -853,9 +859,25 @@ func look(u: Unit, p: Dictionary = {}) -> Dictionary:
 	o["swap"] = {"sword": part, "greatsword": part, "bow": part}
 	o["off"] = {"tip": Vector2(reach - 15.6, 0)}
 	if u == hero and blocks > 0:
+		# the shield: low at his side, or raised in front of him, knocked
+		# back a moment by a blow
 		o["pose"] = {"off_item": {"vis": true}}
-		rot["arm_b"] = deg_to_rad(-60.0 if guard else -30.0)
-		rot["fore_b"] = deg_to_rad(10.0)
+		var k := smoothstep(0.0, 1.0, float(pz.get("cover", 0.0)))
+		var to := SHIELD_UP - (Vector2(1.4, -0.4) if u.jolt > 0 else Vector2.ZERO)
+		var b := _reach(to, true)
+		var up := b[0] as float
+		var fore := lerpf(deg_to_rad(-10.0), b[1] - b[0], k)
+		up = lerpf(deg_to_rad(40.0), up, k)
+		var face := lerpf(deg_to_rad(-40.0), deg_to_rad(-14.0 if u.jolt > 0 else 4.0), k)
+		rot["arm_b"] = up - deg_to_rad(70.0)
+		rot["fore_b"] = fore + deg_to_rad(20.0)
+		rot["off_item"] = face - up - fore + deg_to_rad(70.0)
+		rot["torso"] = float(rot["torso"]) + deg_to_rad(6.0) * k
+		o["scale"]["off_item"] = Vector2(1.0 + 0.7 * k, 1.0)  # turned to face the blow, so wider
+		if k > 0.5:
+			var zs: Dictionary = o.get("z", {})
+			zs.merge({"arm_b": 6, "fore_b": 6, "off_item": 6})
+			o["z"] = zs
 	elif u.cur.get("k", "") == "draw":
 		# the other hand draws the string back from the bow to his chin
 		var k := clampf(float(u.cur.s) / float(u.cur.n), 0.0, 1.0)
@@ -984,6 +1006,7 @@ func _hurt_hero(u, dmg: float) -> void:
 	if guard and from_front and hero.cur.is_empty():
 		if blocks > 0:
 			blocks -= 1
+			hero.jolt = 2
 			events.append({"what": "blocked", "at": hero.mid()})
 			return
 		dmg *= HERO.guard_cut
