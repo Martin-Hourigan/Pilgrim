@@ -39,7 +39,7 @@ fill(62, 19, 69, 19, "=")       # the archer's ledge
 put(65, 18, "a")
 put(59, 19, "t")
 put(80, 23, "s")
-fill(84, 20, 88, 20, "=")
+fill(89, 21, 94, 21, "=")       # one jump up, then onto the raised ground
 fill(96, 20, 104, H - 1)        # raised ground
 fill(90, 17, 95, 17, "=")
 put(100, 19, "s")

@@ -80,3 +80,10 @@ MY CALLS (all numbers placeholder)
 - Knight: chop, charged, stab, and a low horizontal sweep (jump it); more
   wind-up than yours (4 / 1 / 3 / 2 steps); chop or charged when you're up.
 - The archer's other hand draws the string back to its chin.
+
+## JUMP (2026-12-31)
+DECIDED (Martin): 60% of the old height, and faster.
+MY CALLS: twice the pull down (0.6 -> 1.2 px a step), so ~25 px up (3 squares) and
+~13 steps in the air instead of ~24. The ledge before the raised ground moved down to
+one jump high so the level's still passable; the archer's ledge and the arena ledges
+are now out of reach until there are staircases.

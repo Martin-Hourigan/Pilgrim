@@ -9,14 +9,14 @@ extends RefCounted
 const Map = preload("res://scripts/level_map.gd")
 const RigArt = preload("res://scripts/rig_art.gd")
 const T := 8  # px a map square
-const G := 0.6  # px a step, added to falling speed each step
+const G := 1.2  # px a step, added to falling speed each step
 const FALL_MAX := 9.0
 const SWEEP := 6  # checks between one step and the next, so a fast blade can't skip past
 const AIM_MAX := 75.0  # how far up or down an attack can be aimed
 
 const HERO := {
 	"rig": "res://art/knight.rig.json", "hp": 200, "w": 8.0, "h": 20.0,
-	"walk": 3.0, "air": 3.0, "jump": -7.2, "jump_st": 10,
+	"walk": 3.0, "air": 3.0, "jump": -8.3, "jump_st": 10,
 	"stamina": 100, "back": 4, "guard_back": 2,
 	"hurt": 3, "push": 5.0,
 	"roll": {"steps": 7, "px": 5.0, "safe": 4, "st": 25},

@@ -78,10 +78,14 @@ func _moves() -> void:
 	var y := s.hero.pos.y
 	check(s.jump(), "jumps")
 	var top := y
+	var up := 0
 	for i in 40:
 		s.step()
 		top = minf(top, s.hero.pos.y)
-	check(y - top > 36.0 and y - top < 50.0 and not s.hero.air and is_equal_approx(s.hero.pos.y, y), "up about 43 px and back down", str(y - top))
+		if s.hero.air:
+			up += 1
+	check(y - top > 23.0 and y - top < 28.0 and not s.hero.air and is_equal_approx(s.hero.pos.y, y), "up about 25 px and back down", str(y - top))
+	check(up <= 15, "in the air about 13 steps", str(up))
 	# onto the step up (3 squares high), from beside it
 	s.hero.pos = Vector2(33 * 8 - 6, y)
 	s.hold = 1

@@ -22,7 +22,9 @@ func _initialize() -> void:
 
 ## One picture of the screen as it stands.
 func pic() -> void:
-	g._process(0.0)
+	var hold: int = s.hold
+	g._process(0.0)  # (lays out the screen; it'd also take the walk from the keys)
+	s.hold = hold
 	for i in 2:
 		await process_frame
 	await RenderingServer.frame_post_draw
@@ -116,3 +118,19 @@ func _scene_move() -> void:
 	await run(14)
 	s.hold = 0
 	await run(4)
+
+
+## A standing jump, then walking up onto the step with one.
+func _scene_jump() -> void:
+	s.hero.pos = Vector2(26 * 8, 24 * 8)
+	s.hero.was = s.hero.pos
+	s.foes.clear()
+	await run(3)
+	s.jump()
+	await run(15)
+	s.hold = 1
+	await run(14)
+	s.jump()
+	await run(12)
+	s.hold = 0
+	await run(5)
