@@ -157,16 +157,18 @@ func _draw() -> void:
 func _stage() -> void:
 	position = -stage.position
 	draw_rect(stage, WALL)
-	var floor_y := stage.end.y - 16.0
-	draw_rect(Rect2(stage.position.x, floor_y, stage.size.x, 16.0), ROCK)
-	draw_rect(Rect2(stage.position.x, floor_y, stage.size.x, 1.0), ROCK_TOP)
+	var ys := {}
+	for u in names:
+		ys[u.home.y] = true
+	for y in ys:
+		draw_rect(Rect2(stage.position.x, y, stage.size.x, 14.0), ROCK)
+		draw_rect(Rect2(stage.position.x, y, stage.size.x, 1.0), ROCK_TOP)
 	_warnings()
 	for f in sim.foes:
 		_unit(f)
-	_unit(sim.hero)
 	_shots()
 	for u in names:
-		_label(Vector2(u.pos.x, floor_y + 11.0), names[u], Color("cfc6b8"))
+		_label(Vector2(u.home.x, u.home.y + 10.0), names[u], Color("cfc6b8"))
 
 
 func _label(at: Vector2, text: String, c: Color) -> void:
@@ -211,14 +213,10 @@ func _warnings() -> void:
 			continue
 		var k := clampf(float(c.s) / maxf(1.0, float(c.wind)), 0.0, 1.0)
 		var col := Color(1, 0.2, 0.15, 0.25 + 0.5 * k)
-		var n := 10
 		var last := Vector2.INF
-		for i in n + 1:
-			var a := lerpf(float(c.from), float(c.to), float(i) / n)
-			var b: Array = sim.blade(f, a, f.pos, f.face, 0.0)
-			var tip: Vector2 = b[1]
+		for tip in sim.strike_path(f):
 			if last != Vector2.INF:
-				draw_line(last.round(), tip.round(), col, 1.0)
+				draw_line(last.round(), (tip as Vector2).round(), col, 1.0)
 			last = tip
 		if int(c.s) == int(c.wind) or (int(c.wind) - int(c.s)) <= 1:
 			draw_rect(Rect2((f.mid() + Vector2(-1, -f.h * 0.75 * f.scale)).round(), Vector2(2, 2)), Color("ff4a3a"))
@@ -241,7 +239,7 @@ func _unit(u) -> void:
 	if u.dead and u != sim.hero:
 		return
 	var p: Vector2 = drawn_at(u)
-	var o: Dictionary = sim.look(u, lerpf(u.was_arm, u.arm, t), lerpf(u.was_grip, u.grip, t))
+	var o: Dictionary = sim.look(u, sim.lerp_pose(u.was_pose, u.pose, t))
 	var rot: Dictionary = o.rot
 	# legs: a walk, or tucked in the air
 	var ph: float = u.walked * 0.35
@@ -283,7 +281,7 @@ func _unit(u) -> void:
 		if sim.flame != "":
 			_flame_at(RigArt.point(u.rig, "off", r, o) + Vector2(0, 1), col, 3.0)
 		else:
-			var b: Array = sim.blade(u, lerpf(u.was_arm, u.arm, t), p, u.face, lerpf(u.was_grip, u.grip, t))
+			var b: Array = sim.blade(u, sim.lerp_pose(u.was_pose, u.pose, t), p, u.face)
 			for i in 4:
 				_flame_at((b[0] as Vector2).lerp(b[1], 0.3 + 0.2 * i), col, 2.0)
 	for k in u.status:

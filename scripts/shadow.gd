@@ -23,28 +23,95 @@ const HERO := {
 	"flasks": 3, "heal": 0.6, "drink": 4,
 	"guard_cut": 0.5, "guard_st": 15,  # a blocked blow: this much of it still gets through, and this stamina
 }
-## Weapons: reach = the tip's distance along the hand; arc = where the swing
-## starts and ends around the aim. thrust: a stab along the aim, no arc.
-## swings: a summoned weapon lasts this many.
+## Weapons: reach = the tip's distance along the hand. light: its ATTACKs in
+## turn (one straight after another is the next); heavy: HEAVY's. swings: a
+## summoned weapon lasts this many.
 const WEAPONS := {
-	"sword": {"name": "SWORD", "part": "sword", "reach": 15.6, "dmg": 20, "st": 15, "wind": 3, "act": 3, "rec": 4, "arc": [-60.0, 50.0], "rest": 30.0},
-	"greatsword": {"name": "GREATSWORD", "part": "greatsword", "reach": 25.0, "dmg": 36, "st": 25, "wind": 5, "act": 3, "rec": 6, "arc": [-80.0, 60.0], "rest": 40.0, "swings": 5},
-	"spear": {"name": "SPEAR", "part": "spear", "reach": 24.5, "dmg": 24, "st": 15, "wind": 3, "act": 2, "rec": 4, "thrust": true, "rest": -10.0, "swings": 5},
+	"sword": {"name": "SWORD", "part": "sword", "reach": 15.6, "dmg": 20, "st": 15, "light": ["sword swipe", "sword stab"], "heavy": "sword chop"},
+	"greatsword": {"name": "GREATSWORD", "part": "greatsword", "reach": 25.0, "dmg": 36, "st": 25, "light": ["greatsword chop", "greatsword stab"], "heavy": "greatsword charged", "swings": 5},
+	"spear": {"name": "SPEAR", "part": "spear", "reach": 24.5, "dmg": 24, "st": 15, "light": ["spear stab"], "heavy": "spear lunge", "swings": 5},
+	"bow": {"name": "BOW", "part": "bow", "reach": 2.0, "dmg": 0, "st": 0, "light": [], "heavy": ""},
 }
-## HEAVY (a card): the weapon's swing, harder, wider and slower, stepping in.
-const HEAVY := {"dmg": 1.8, "st": 1.8, "wind": 3, "rec": 2, "arc": [-100.0, 70.0], "lunge": 2.0}
+
+## A POSE of the weapon arm: h = the hand, rig px from the shoulder (x ahead,
+## y down); e = the blade's angle (degrees, minus up); y = how far it's
+## turned round him (0 = out in the picture, 90 = toward us, 180 = behind
+## him, minus = the far side); lean = the body, degrees forward. The arm
+## reaches the hand by itself (an elbow), the blade's drawn shorter as it
+## turns toward or away from us.
+## How each weapon's held when not swinging.
+const HOLDS := {
+	"sword": {"h": Vector2(3.6, 5.2), "e": -58.0, "y": 30.0},  # at his side, angled up
+	"greatsword": {"h": Vector2(2.2, 1.2), "e": -148.0, "y": -25.0},  # on the shoulder, back over it
+	"spear": {"h": Vector2(1.2, 6.6), "e": -8.0},  # low, level
+	"bow": {"h": Vector2(5.5, 3.5), "e": 0.0},
+}
+const GUARD_POSE := {"h": Vector2(4.2, 1.0), "e": -84.0}  # upright in front of him
+
+## MOVES: keys [steps, pose (null = the hold), part]: w = wind-up (drawn back
+## quickly, slowing to a stop), s = the strike (the blade live, fast), r =
+## the way back. lunge: px forward each strike step. dmg / st: times the
+## weapon's. A move's aimed by turning its poses round the shoulder.
+const MOVES := {
+	"sword swipe": {"keys": [
+		[4, {"h": Vector2(-2.6, 3.0), "e": 8.0, "y": 150.0, "lean": -8.0}, "w"],
+		[1, {"h": Vector2(2.6, 2.0), "e": 4.0, "y": 75.0, "lean": 2.0}, "s"],
+		[1, {"h": Vector2(6.8, 2.4), "e": 0.0, "y": 0.0, "lean": 8.0}, "s"],
+		[1, {"h": Vector2(4.4, 3.4), "e": 4.0, "y": -70.0, "lean": 6.0}, "r"],
+		[3, null, "r"]], "lunge": 1.5},
+	"sword stab": {"keys": [
+		[3, {"h": Vector2(-1.6, 4.2), "e": -4.0, "lean": -8.0}, "w"],
+		[2, {"h": Vector2(7.6, 2.0), "e": -2.0, "lean": 10.0}, "s"],
+		[3, null, "r"]], "lunge": 3.0},
+	"sword chop": {"keys": [
+		[6, {"h": Vector2(-0.6, -5.6), "e": -155.0, "lean": -10.0}, "w"],
+		[1, {"h": Vector2(5.0, -3.0), "e": -45.0, "lean": 4.0}, "s"],
+		[1, {"h": Vector2(6.2, 3.2), "e": 38.0, "lean": 12.0}, "s"],
+		[4, null, "r"]], "lunge": 2.0, "dmg": 1.8, "st": 1.8},
+	"greatsword chop": {"keys": [
+		[4, {"h": Vector2(0.4, -5.2), "e": -165.0, "y": -5.0, "lean": -8.0}, "w"],
+		[1, {"h": Vector2(5.4, -2.2), "e": -50.0, "lean": 4.0}, "s"],
+		[1, {"h": Vector2(6.0, 3.6), "e": 50.0, "lean": 12.0}, "s"],
+		[5, null, "r"]], "lunge": 1.5},
+	"greatsword charged": {"keys": [
+		[7, {"h": Vector2(-1.0, -6.0), "e": -176.0, "y": -5.0, "lean": -14.0}, "w"],
+		[2, {"h": Vector2(-1.3, -6.1), "e": -180.0, "y": -5.0, "lean": -15.0}, "w"],
+		[1, {"h": Vector2(5.6, -2.0), "e": -45.0, "lean": 6.0}, "s"],
+		[1, {"h": Vector2(6.4, 4.0), "e": 60.0, "lean": 16.0}, "s"],
+		[6, null, "r"]], "lunge": 3.0, "dmg": 1.8, "st": 1.8},
+	"greatsword stab": {"keys": [
+		[4, {"h": Vector2(-1.2, 6.0), "e": -6.0, "lean": -6.0}, "w"],
+		[3, {"h": Vector2(7.6, 3.0), "e": -4.0, "lean": 12.0}, "s"],
+		[5, null, "r"]], "lunge": 4.0},
+	"greatsword low": {"keys": [
+		[5, {"h": Vector2(-2.6, 6.0), "e": 20.0, "y": 150.0, "lean": -6.0}, "w"],
+		[1, {"h": Vector2(3.0, 6.0), "e": 25.0, "y": 75.0}, "s"],
+		[1, {"h": Vector2(6.6, 6.0), "e": 22.0, "y": 0.0, "lean": 6.0}, "s"],
+		[1, {"h": Vector2(4.0, 6.4), "e": 25.0, "y": -70.0}, "r"],
+		[5, null, "r"]], "lunge": 1.0},
+	"spear stab": {"keys": [
+		[3, {"h": Vector2(-2.0, 6.0), "e": -6.0, "lean": -6.0}, "w"],
+		[2, {"h": Vector2(7.6, 4.0), "e": -6.0, "lean": 10.0}, "s"],
+		[3, null, "r"]], "lunge": 2.0},
+	"spear lunge": {"keys": [
+		[5, {"h": Vector2(-2.6, 6.4), "e": -6.0, "lean": -10.0}, "w"],
+		[3, {"h": Vector2(7.6, 4.0), "e": -6.0, "lean": 14.0}, "s"],
+		[4, null, "r"]], "lunge": 5.0, "dmg": 1.8, "st": 1.8},
+}
 
 const FOES := {
 	"soldier": {"rig": "res://art/soldier.rig.json", "hp": 60, "w": 8.0, "h": 20.0, "scale": 1.0, "walk": 1.5, "see": 150.0,
-		"weapon": "sword", "dmg": 18, "wind": 6, "act": 3, "rec": 8, "near": 15.0, "rest": 30.0},
+		"weapon": "sword", "dmg": 18, "near": 15.0, "slow": 2, "moves": {"swipe": {"move": "sword swipe"}, "stab": {"move": "sword stab"}}},
 	"archer": {"rig": "res://art/archer.rig.json", "hp": 40, "w": 8.0, "h": 20.0, "scale": 1.0, "walk": 0.0, "see": 220.0,
-		"weapon": "bow", "dmg": 15, "draw": 10, "rec": 14, "rest": 0.0},
+		"weapon": "bow", "dmg": 15, "draw": 10, "rec": 14},
 	"boss": {"rig": "res://art/boss.rig.json", "hp": 520, "w": 14.0, "h": 34.0, "scale": 1.7, "walk": 1.6, "see": 400.0,
-		"weapon": "greatsword", "dmg": 34, "near": 38.0, "rest": 40.0, "solid": true, "poise": true,
+		"weapon": "greatsword", "dmg": 34, "near": 38.0, "solid": true, "poise": true,
+		## slow: steps more wind-up than the hero's; dmg: times the knight's
 		"moves": {
-			"sweep": {"arc": [-60.0, 50.0], "wind": 8, "act": 3, "rec": 10, "dmg": 1.0},
-			"overhead": {"arc": [-120.0, 40.0], "wind": 10, "act": 3, "rec": 12, "dmg": 1.3},
-			"low": {"arc": [20.0, 85.0], "wind": 7, "act": 3, "rec": 9, "dmg": 0.8},
+			"chop": {"move": "greatsword chop", "slow": 4, "dmg": 1.0},
+			"charged": {"move": "greatsword charged", "slow": 1, "dmg": 1.3 / 1.8},
+			"stab": {"move": "greatsword stab", "slow": 3, "dmg": 1.0},
+			"low": {"move": "greatsword low", "slow": 2, "dmg": 0.8},
 		}},
 }
 
@@ -96,11 +163,9 @@ class Unit extends RefCounted:
 	var home := Vector2.ZERO
 	var walked := 0.0  # (for the legs)
 	var moving := false
-	var arm := 30.0  # the front arm's angle now, and a step ago
-	var was_arm := 30.0
-	var grip := 1.0  # 1 = held at guard (arm low, elbow bent, wrist tips the blade up); 0 = the arm out behind the blade
-	var was_grip := 1.0
-	var reach_off := 0.0  # (a thrust pushes the hand out)
+	var pose := {}  # the weapon arm now (see HOLDS), and a step ago
+	var was_pose := {}
+	var gear := ""  # its weapon, when not the usual (the animations demo)
 	var drop := 0  # steps left falling through ledges
 	var status := {}  # name -> steps left
 	var hit_flash := 0
@@ -129,6 +194,8 @@ var guard := false
 var flasks := 3
 var weapon := "sword"
 var swings := 0  # left on a summoned weapon
+var combo := -1  # the light move just done (the next ATTACK straight after is the one after it)
+var combo_at := -9  # the step it ended
 var blocks := 0  # left on a shield
 var flame := ""  # held in the off hand
 var coat := ""  # on the blade
@@ -221,8 +288,9 @@ func rest() -> void:
 	hero.hurt = 0
 	hero.status = {}
 	hero.face = 1
-	hero.arm = WEAPONS.sword.rest
-	hero.was_arm = hero.arm
+	hero.pose = HOLDS.sword.duplicate()
+	hero.was_pose = hero.pose
+	combo = -1
 	guard = false
 	flasks = HERO.flasks
 	weapon = "sword"
@@ -259,8 +327,8 @@ func rest() -> void:
 			f.home = f.pos
 			f.face = -1
 			f.was_face = -1
-			f.arm = d.rest
-			f.was_arm = f.arm
+			f.pose = hold_of(f)
+			f.was_pose = f.pose
 			foes.append(f)
 	events.append({"what": "rest"})
 
@@ -334,27 +402,54 @@ func aim_to(u: Unit, at: Vector2) -> Array:
 	return [clampf(a, -AIM_MAX, AIM_MAX), behind]
 
 
-## ATTACK toward a point: the weapon's swing (or HEAVY's, or a thrust), the
-## arc laid round the aim. A point behind turns him first (a step).
+## ATTACK toward a point: the weapon's light move (the next one if straight
+## after another), or HEAVY's, aimed. A point behind turns him first (a step).
 func attack(at: Vector2, heavy := false) -> bool:
 	if not idle():
 		return false
 	var spec := weapon_spec()
-	var cost := float(spec.st) * (HEAVY.st if heavy else 1.0)
 	if hero.st <= 0.0:
 		return false
 	var am := aim_to(hero, at)
 	var turn := 1 if am[1] else 0
 	if am[1]:
 		hero.face = -hero.face
-	var a: float = am[0]
-	var arc: Array = HEAVY.arc if heavy else spec.get("arc", [0.0, 0.0])
-	hero.cur = {"k": "swing", "s": -turn, "aim": a, "from": a + float(arc[0]), "to": a + float(arc[1]),
-		"wind": int(spec.wind) + (HEAVY.wind if heavy else 0), "act": int(spec.act), "rec": int(spec.rec) + (HEAVY.rec if heavy else 0),
-		"dmg": float(spec.dmg) * (HEAVY.dmg if heavy else 1.0), "rest": float(spec.rest), "thrust": spec.get("thrust", false),
-		"lunge": HEAVY.lunge if heavy else 0.0, "heavy": heavy, "hit": [], "st": cost}
+	var m := ""
+	if heavy:
+		m = spec.heavy
+	else:
+		var lights: Array = spec.light
+		var i := 0
+		if combo >= 0 and step_n - combo_at <= 1 and turn == 0:
+			i = (combo + 1) % lights.size()
+		m = lights[i]
+		combo = i
+	start_move(hero, m, float(am[0]) if turn == 0 else float(am[0]), float(spec.dmg), heavy)
+	hero.cur.s = -turn
+	hero.cur["st"] = float(spec.st) * float(MOVES[m].get("st", 1.0))
 	guard = false
 	return true
+
+
+## Starts move m on u, aimed at a (degrees), base damage dmg; slow = more
+## wind-up steps.
+func start_move(u: Unit, m: String, a: float, dmg: float, heavy := false, slow := 0) -> void:
+	var mv: Dictionary = MOVES[m]
+	var keys: Array = []
+	var wind := 0
+	var last_w := -1
+	for i in mv["keys"].size():
+		var k: Array = mv["keys"][i]
+		keys.append([int(k[0]), k[1], k[2]])
+		if k[2] == "w":
+			last_w = i
+	if last_w >= 0:
+		keys[last_w][0] = int(keys[last_w][0]) + slow
+	for k in keys:
+		if k[2] == "w":
+			wind += int(k[0])
+	u.cur = {"k": "swing", "s": 0, "m": m, "keys": keys, "aim": a, "wind": wind, "from": u.pose.duplicate(),
+		"dmg": dmg * float(mv.get("dmg", 1.0)), "lunge": float(mv.get("lunge", 0.0)), "heavy": heavy, "hit": [], "st": 0.0}
 
 
 ## A shot (BOW, BOLT) or the held flame, thrown toward a point.
@@ -364,7 +459,7 @@ func loose(kind: String, at: Vector2) -> bool:
 	var am := aim_to(hero, at)
 	if am[1]:
 		hero.face = -hero.face
-	hero.cur = {"k": "cast", "s": -1 if am[1] else 0, "n": CAST, "shot": kind, "aim": float(am[0]), "rest": weapon_spec().rest}
+	hero.cur = {"k": "cast", "s": -1 if am[1] else 0, "n": CAST, "shot": kind, "aim": float(am[0])}
 	guard = false
 	return true
 
@@ -490,8 +585,7 @@ func step() -> void:
 	for u in [hero] + foes:
 		u.was = u.pos
 		u.was_face = u.face
-		u.was_arm = u.arm
-		u.was_grip = u.grip
+		u.was_pose = u.pose
 		u.moving = false
 		u.hit_flash = maxi(0, u.hit_flash - 1)
 	for s in shots:
@@ -533,9 +627,8 @@ func _act(u: Unit) -> void:
 		u.hurt -= 1
 		return
 	if u.cur.is_empty():
-		var rest_a: float = (weapon_spec().rest if u == hero else float(FOES[u.kind].rest))
-		u.arm = lerpf(u.arm, rest_a, 0.5)
-		u.grip = lerpf(u.grip, 1.0, 0.5)
+		var want: Dictionary = GUARD_POSE if (u == hero and guard and blocks <= 0) else hold_of(u)
+		u.pose = lerp_pose(u.pose, want, 0.5)
 		return
 	var c := u.cur
 	c.s = int(c.s) + 1
@@ -557,14 +650,12 @@ func _act(u: Unit) -> void:
 		"swing":
 			_swing_step(u, c)
 		"cast":
-			u.arm = lerpf(u.arm, float(c.aim), 0.6)
-			u.grip = lerpf(u.grip, 0.0, 0.6)
+			u.pose = lerp_pose(u.pose, aimed_pose(float(c.aim), 6.6), 0.6)
 			if c.s >= c.n:
 				_shoot(u, String(c.shot), float(c.aim))
 				u.cur = {"k": "wait", "s": 0, "n": 2}
 		"draw":  # (an archer drawing)
-			u.arm = float(c.aim)
-			u.grip = 0.0
+			u.pose = aimed_pose(float(c.aim), 7.4)
 			if c.s >= c.n:
 				_shoot(u, "foe arrow", float(c.aim))
 				u.cur = {"k": "wait", "s": 0, "n": int(FOES[u.kind].rec)}
@@ -572,48 +663,85 @@ func _act(u: Unit) -> void:
 			u.cur = {}
 
 
-## The arm through the swing: wind-up to the arc's start, through the arc
-## (the blade live), back to rest.
+## A step of a move: the pose from its keys, the blade live while striking,
+## stepping forward as it strikes.
 func _swing_step(u: Unit, c: Dictionary) -> void:
 	var s: int = c.s
-	var wind: int = c.wind
-	var act: int = c.act
-	var rec: int = c.rec
 	if s == 1 and u == hero:
 		hero.st -= float(c.st)
 		if swings > 0:
 			swings -= 1
 			c["last"] = swings == 0
-	var e := func(x: float) -> float: return smoothstep(0.0, 1.0, x)
-	if s <= wind:
-		u.grip = 1.0 - e.call(float(s) / wind)
-	elif s <= wind + act:
-		u.grip = 0.0
-	else:
-		u.grip = e.call(float(s - wind - act) / rec)
-	if c.thrust:
-		u.arm = float(c.aim)
-		if s <= wind:
-			u.reach_off = lerpf(0.0, -4.0, float(s) / wind)
-		elif s <= wind + act:
-			u.reach_off = lerpf(-4.0, 7.0, float(s - wind) / act)
-		else:
-			u.reach_off = lerpf(7.0, 0.0, float(s - wind - act) / rec)
-	elif s <= wind:
-		u.arm = lerpf(float(c.rest), float(c.from), e.call(float(s) / wind))
-	elif s <= wind + act:
-		u.arm = lerpf(float(c.from), float(c.to), e.call(float(s - wind) / act))
-		if float(c.get("lunge", 0.0)) > 0.0:
-			_move_x(u, u.face * float(c.lunge))
-	else:
-		u.arm = lerpf(float(c.to), float(c.rest), e.call(float(s - wind - act) / rec))
-	c["live"] = s > wind and s <= wind + act
-	if s >= wind + act + rec:
+	var at := move_at(u, c, float(s))
+	u.pose = at[0]
+	c["live"] = at[1] == "s"
+	if at[1] == "s" and float(c.lunge) > 0.0:
+		_move_x(u, u.face * float(c.lunge))
+	if s >= int(at[2]):
 		u.cur = {}
-		u.reach_off = 0.0
+		if u == hero and not bool(c.heavy):
+			combo_at = step_n
 		if u == hero and c.get("last", false):
 			weapon = "sword"
+			combo = -1
 			events.append({"what": "weapon gone"})
+
+
+## The pose s steps into move c (a fraction between steps), which part it's
+## in, and the move's length: [pose, part, steps].
+func move_at(u: Unit, c: Dictionary, s: float) -> Array:
+	var prev: Dictionary = c["from"]
+	var t0 := 0
+	var total := 0
+	for k in c["keys"]:
+		total += int(k[0])
+	for k in c["keys"]:
+		var n := int(k[0])
+		var to: Dictionary = hold_of(u) if k[1] == null else turned(k[1], float(c.aim))
+		if s <= t0 + n or t0 + n >= total:
+			var x := clampf((s - t0) / float(n), 0.0, 1.0)
+			match String(k[2]):
+				"w": x = 1.0 - (1.0 - x) * (1.0 - x)
+				"r": x = smoothstep(0.0, 1.0, x)
+			var part: String = k[2]
+			if s <= t0:
+				part = "w"
+			return [lerp_pose(prev, to, x), part, total]
+		prev = to
+		t0 += n
+	return [prev, "r", total]
+
+
+## A pose turned round the shoulder by the aim (degrees).
+func turned(p: Dictionary, a: float) -> Dictionary:
+	var o := p.duplicate()
+	o["h"] = (p.h as Vector2).rotated(deg_to_rad(a))
+	o["e"] = float(p.e) + a
+	return o
+
+
+func aimed_pose(a: float, reach: float) -> Dictionary:
+	return {"h": Vector2(reach, 0).rotated(deg_to_rad(a)), "e": a}
+
+
+## How u holds its weapon when it isn't swinging.
+func hold_of(u: Unit) -> Dictionary:
+	return HOLDS.get(gear_of(u), HOLDS.sword)
+
+
+func gear_of(u: Unit) -> String:
+	if u.gear != "":
+		return u.gear
+	if u == hero:
+		return weapon
+	return String(FOES[u.kind].weapon) if FOES.has(u.kind) else "sword"
+
+
+static func lerp_pose(a: Dictionary, b: Dictionary, t: float) -> Dictionary:
+	if a.is_empty():
+		return b.duplicate()
+	return {"h": (a.get("h", Vector2.ZERO) as Vector2).lerp(b.get("h", Vector2.ZERO), t), "e": lerpf(float(a.get("e", 0.0)), float(b.get("e", 0.0)), t),
+		"y": lerpf(float(a.get("y", 0.0)), float(b.get("y", 0.0)), t), "lean": lerpf(float(a.get("lean", 0.0)), float(b.get("lean", 0.0)), t)}
 
 
 func _move_x(u: Unit, dx: float) -> void:
@@ -685,46 +813,64 @@ func _keep_apart() -> void:
 
 # ── Blades ───────────────────────────────────────────────────────────────────
 
-## How the puppet's drawn: joint turns, swaps and shown parts.
-## The rig's options for drawing u (and finding its blade) with the blade at
-## angle arm and the grip at g. The blade points along arm whatever the grip;
-## the grip only moves the arm under it: at guard the upper arm hangs, the
-## forearm comes forward and the wrist tips the blade up; swinging, the arm
-## reaches out behind the blade but less far, so the wrist cocks at the ends.
-func look(u: Unit, arm: float = INF, g: float = INF) -> Dictionary:
-	var a := u.arm if arm == INF else arm
-	var gr := u.grip if g == INF else g
+const UPPER := 4.0  # the arm's bones, rig px
+const FORE := 3.8
+
+
+## The rig's options for drawing u (and finding its blade) in pose p: the arm
+## bent to reach the hand, the blade at its angle, shortened as it turns.
+func look(u: Unit, p: Dictionary = {}) -> Dictionary:
+	var pz: Dictionary = u.pose if p.is_empty() else p
+	if pz.is_empty():
+		pz = hold_of(u)
+	var lean := float(pz.get("lean", 0.0))
 	var rot := {}
-	var torso := 0.0
-	if u.cur.get("k", "") == "swing" and bool(u.cur.get("live", false)):
-		torso = 8.0
-	var up := lerpf(a * 0.7 + 15.0, 65.0, gr)  # upper arm, degrees (minus up)
-	var fore := lerpf(a * 0.85 + 5.0, -10.0, gr)  # forearm
-	if u == hero and guard and blocks <= 0 and u.cur.is_empty():
-		up = 35.0
-		fore = -35.0
-		a = -85.0
-	rot["torso"] = deg_to_rad(torso)
-	rot["arm_f"] = deg_to_rad(up + 50.0 - torso)
-	rot["fore_f"] = deg_to_rad(fore - up)
-	rot["hand"] = deg_to_rad(a - fore)
-	var o := {"rot": rot}
-	var part := "sword"
-	var reach := 15.6
-	if u == hero:
-		part = WEAPONS[weapon].part
-		reach = float(WEAPONS[weapon].reach)
-	else:
-		var wk: String = FOES[u.kind].weapon
-		part = WEAPONS[wk].part if WEAPONS.has(wk) else wk
-		reach = float(WEAPONS[wk].reach) if WEAPONS.has(wk) else 2.0
+	rot["torso"] = deg_to_rad(lean)
+	var hand: Vector2 = pz.get("h", Vector2(4, 4))
+	var arm := _reach(hand, true)
+	rot["arm_f"] = arm[0] + deg_to_rad(50.0)
+	rot["fore_f"] = arm[1] - arm[0]
+	# the blade: e (in the picture) turned y round him
+	var e := deg_to_rad(float(pz.get("e", 0.0)))
+	var yaw := deg_to_rad(float(pz.get("y", 0.0)))
+	var v := Vector2(cos(e) * cos(yaw), sin(e))
+	var len := maxf(0.12, v.length())
+	rot["hand"] = v.angle() - deg_to_rad(lean) - arm[1]
+	var o := {"rot": rot, "scale": {"hand": Vector2(len, 1.0)}}
+	if sin(yaw) < -0.1:
+		o["z"] = {"weapon": 2}  # turned away: behind him
+	var g := gear_of(u)
+	var part: String = WEAPONS[g].part if WEAPONS.has(g) else g
+	var reach := float(WEAPONS[g].reach) if WEAPONS.has(g) else 2.0
 	o["swap"] = {"sword": part, "greatsword": part, "bow": part}
-	o["off"] = {"tip": Vector2(reach - 15.6, 0), "hand": Vector2(u.reach_off, 0)}
+	o["off"] = {"tip": Vector2(reach - 15.6, 0)}
 	if u == hero and blocks > 0:
 		o["pose"] = {"off_item": {"vis": true}}
 		rot["arm_b"] = deg_to_rad(-60.0 if guard else -30.0)
 		rot["fore_b"] = deg_to_rad(10.0)
+	elif u.cur.get("k", "") == "draw":
+		# the other hand draws the string back from the bow to his chin
+		var k := clampf(float(u.cur.s) / float(u.cur.n), 0.0, 1.0)
+		var sb := Vector2(0.8, 0.0)  # (the back shoulder, from the front one)
+		var aim := deg_to_rad(float(u.cur.aim))
+		var to: Vector2 = (hand - sb).lerp(Vector2(1.6, 1.2).rotated(aim), smoothstep(0.0, 1.0, k * 1.4))
+		var b := _reach(to, false)
+		rot["arm_b"] = b[0] - deg_to_rad(70.0)
+		rot["fore_b"] = b[1] - b[0] + deg_to_rad(20.0)
 	return o
+
+
+## The upper arm's and forearm's angles (radians, in the body) reaching the
+## hand at h from the shoulder; low = the elbow below the line, else above.
+func _reach(h: Vector2, low: bool) -> Array:
+	var d := clampf(h.length(), 0.6, UPPER + FORE - 0.01)
+	var th := h.angle()
+	var c := clampf((UPPER * UPPER + d * d - FORE * FORE) / (2.0 * UPPER * d), -1.0, 1.0)
+	var al := acos(c)
+	var up := th + al if low else th - al
+	var elbow := Vector2(UPPER, 0).rotated(up)
+	var hand := h.normalized() * d
+	return [up, (hand - elbow).angle()]
 
 
 func root(u: Unit, at: Vector2 = Vector2.INF, face := 0) -> Transform2D:
@@ -733,9 +879,9 @@ func root(u: Unit, at: Vector2 = Vector2.INF, face := 0) -> Transform2D:
 	return Transform2D(0.0, Vector2(f * u.scale, u.scale), 0.0, p)
 
 
-## The blade (hand to tip) with the arm at angle a, the body at p.
-func blade(u: Unit, a: float, p: Vector2, face: int, g: float = INF) -> Array:
-	var o := look(u, a, g)
+## The blade (hand to tip) in pose pz, the body at p.
+func blade(u: Unit, pz: Dictionary, p: Vector2, face: int) -> Array:
+	var o := look(u, pz)
 	var r := root(u, p, face)
 	return [RigArt.point(u.rig, "hand", r, o), RigArt.point(u.rig, "tip", r, o)]
 
@@ -753,12 +899,36 @@ func _blades() -> void:
 				_struck(u, v, float(u.cur.dmg))
 
 
+## Where u's blade tip will sweep in its current move's strike (n points).
+func strike_path(u: Unit, n := 12) -> Array:
+	var c: Dictionary = u.cur
+	var pts: Array = []
+	var a := -1.0
+	var b := -1.0
+	var t0 := 0
+	for k in c["keys"]:
+		if k[2] == "s":
+			if a < 0.0:
+				a = t0
+			b = t0 + int(k[0])
+		t0 += int(k[0])
+	if a < 0.0:
+		return pts
+	var p := u.pos
+	for i in n + 1:
+		var s := lerpf(a, b, float(i) / n)
+		var at := move_at(u, c, s)
+		var ahead := p + Vector2(u.face * float(c.lunge) * maxf(0.0, s - a), 0)
+		pts.append(blade(u, at[0], ahead, u.face)[1])
+	return pts
+
+
 ## Does u's blade pass through v this step (swept from last step's pose)?
 func _swept(u: Unit, v: Unit) -> bool:
 	var box := v.box()
 	for k in SWEEP + 1:
 		var t := float(k) / SWEEP
-		var b := blade(u, lerpf(u.was_arm, u.arm, t), u.was.lerp(u.pos, t), u.face, lerpf(u.was_grip, u.grip, t))
+		var b := blade(u, lerp_pose(u.was_pose, u.pose, t), u.was.lerp(u.pos, t), u.face)
 		for j in 5:
 			if box.has_point((b[0] as Vector2).lerp(b[1], 0.2 + 0.2 * j)):
 				return true
@@ -913,8 +1083,11 @@ func _think(f: Unit) -> void:
 	match f.kind:
 		"soldier":
 			if absf(dx) <= float(d.near) + 4.0 and absf(dy) < 24.0:
-				var a: float = clampf(aim_to(f, hero.mid())[0], -60.0, 60.0)
-				_foe_swing(f, a, [-60.0, 50.0], int(d.wind), int(d.act), int(d.rec), float(d.dmg))
+				var a: float = clampf(aim_to(f, hero.mid())[0], -45.0, 45.0)
+				var names: Array = d.moves.keys()
+				var m: String = names[luck.randi() % names.size()]
+				start_move(f, d.moves[m].move, a, float(d.dmg), false, int(d.slow))
+				f.cur["name"] = m
 			elif absf(dx) > float(d.near):
 				_walk(f, float(d.walk))
 		"archer":
@@ -924,10 +1097,11 @@ func _think(f: Unit) -> void:
 			if absf(dx) <= float(d.near) and absf(dy) < 40.0:
 				var names: Array = d.moves.keys()
 				if hero.air or dy < -16.0:
-					names = ["overhead", "sweep"]
+					names = ["chop", "charged"]
 				var m: String = names[luck.randi() % names.size()]
 				var mv: Dictionary = d.moves[m]
-				_foe_swing(f, 0.0, mv.arc, int(mv.wind), int(mv.act), int(mv.rec), float(d.dmg) * float(mv.dmg), m)
+				start_move(f, mv.move, 0.0, float(d.dmg) * float(mv.dmg), false, int(mv.slow))
+				f.cur["name"] = m
 			else:
 				_walk(f, float(d.walk))
 
@@ -939,8 +1113,3 @@ func _walk(f: Unit, px: float) -> void:
 	_move_x(f, f.face * px)
 	f.walked += px
 	f.moving = true
-
-
-func _foe_swing(f: Unit, aim: float, arc: Array, wind: int, act: int, rec: int, dmg: float, name := "") -> void:
-	f.cur = {"k": "swing", "s": 0, "aim": aim, "from": aim + float(arc[0]), "to": aim + float(arc[1]), "wind": wind, "act": act,
-		"rec": rec, "dmg": dmg, "rest": float(FOES[f.kind].rest), "thrust": false, "lunge": 0.0, "heavy": false, "hit": [], "move": name}

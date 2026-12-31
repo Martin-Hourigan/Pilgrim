@@ -56,3 +56,27 @@ scripts/shadow.gd the rules (no drawing); shadow_view.gd the picture; main.gd me
 level_map.gd the map (tools/make_level.py writes it); rig_art.gd draws rigs (copied from Pack-hero).
 art/*.rig.json from tools/make_rigs.py (one-off: don't run it again once a rig's been edited in the puppet editor).
 tests/shadow.gd (python tools/test.py shadow); tools/look.gd takes pictures; tools/previews/gif.gd + gif.py make GIFs of the game as it plays (shown before a release); anims.bat / tools/anims.gd loops every attack side by side on a plain floor.
+
+ATTACKS AS MOVES (2026-12-31)
+DECIDED (Martin): a slower wind-up then a fast swing of a few steps (as
+Pack-hero); not every attack a swipe: stabs and horizontal swipes too. The
+greatsword rests on the shoulder, diagonal back; from there a swing down, a
+charged swing down, and a stab: a couple of steps forward, from lower down.
+The longsword's held more to the side, angled diagonally up.
+BUILT: shadow.gd MOVES / HOLDS: each attack is key poses (the hand, the
+blade's angle, how far it's turned round him, the body's lean), w / s / r
+parts; the arm bends itself to reach the hand; a blade turned toward or away
+from us is drawn shorter (away: behind him). anims.bat shows them all.
+MY CALLS (all numbers placeholder)
+- SWORD: ATTACK = horizontal swipe (4 wind, 2 strike, 4 back); ATTACK
+  straight after = a stab (3, 2, 3, steps in 6 px); HEAVY = an overhead chop
+  (6, 2, 4).
+- GREATSWORD card: ATTACK = chop down (4, 2, 5); straight after = the stab
+  (4, 3, 5, 12 px forward); HEAVY = the charged chop (9 with 2 held at the
+  top, 2, 6).
+- SPEAR: ATTACK a stab, HEAVY a lunging stab (15 px).
+- "Straight after" = pressed during the move, or the step it ends.
+- Soldier: swipe or stab at random, 2 steps more wind-up than yours.
+- Knight: chop, charged, stab, and a low horizontal sweep (jump it); more
+  wind-up than yours (4 / 1 / 3 / 2 steps); chop or charged when you're up.
+- The archer's other hand draws the string back to its chin.

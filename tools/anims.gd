@@ -1,21 +1,34 @@
 extends SceneTree
-## The attacks side by side on a plain floor, looping, aimed straight ahead:
-## the hero's sword, the soldier, the archer and the knight's three moves.
-## Drawn the way the game draws them (no lighting), 3x.
-##   godot --path . --resolution 1440x390 --script res://tools/anims.gd
+## Every attack side by side on plain floors, looping, aimed straight ahead,
+## drawn the way the game draws them (no lighting), 3x. ROWS says who's in it.
+##   godot --path . --resolution 1152x648 --script res://tools/anims.gd   (or anims.bat)
 ## Or GIF pictures (two a step, 1x) for tools/previews/gif.py <folder> <name>.gif 3:
 ##   godot --path . --script res://tools/anims.gd -- <folder>
 
 const Shadow = preload("res://scripts/shadow.gd")
 const ShadowView = preload("res://scripts/shadow_view.gd")
-const STAGE := Rect2(860, 86, 480, 130)  # in the world: its floor on the knight's arena floor, so arrows fly
+const STAGE := Rect2(860, 0, 384, 216)  # in the world: the bottom floor on the knight's arena floor, so arrows fly
 const PAUSE := 6  # steps standing between attacks
 const STEP_T := 0.07
+const HERO_RIG := "res://art/knight.rig.json"
+## [floor y (from the stage's top), [[label, who, weapon, move, heavy], ...]]; who:
+## "hero" (his puppet) or a FOES kind; move "draw" = the archer's.
+const ROWS := [
+	[62, [["SWIPE", "hero", "sword", "sword swipe", false], ["STAB", "hero", "sword", "sword stab", false],
+		["CHOP", "hero", "sword", "sword chop", true], ["SPEAR", "hero", "spear", "spear stab", false],
+		["LUNGE", "hero", "spear", "spear lunge", true]]],
+	[124, [["GS CHOP", "hero", "greatsword", "greatsword chop", false], ["CHARGED", "hero", "greatsword", "greatsword charged", true],
+		["GS STAB", "hero", "greatsword", "greatsword stab", false], ["SOLDIER", "soldier", "", "sword swipe", false],
+		["SOLDIER", "soldier", "", "sword stab", false]]],
+	[200, [["ARCHER", "archer", "", "draw", false], ["CHOP", "boss", "", "greatsword chop", false],
+		["CHARGED", "boss", "", "greatsword charged", true], ["STAB", "boss", "", "greatsword stab", false],
+		["LOW", "boss", "", "greatsword low", false]]],
+]
 
 var s
 var view
 var vp: SubViewport
-var rows: Array = []  # [unit, what, steps to wait]
+var units: Array = []  # [unit, move, heavy, steps to wait]
 var acc := 0.0
 var out := ""
 var n := 0
@@ -24,17 +37,8 @@ var n := 0
 func _initialize() -> void:
 	s = Shadow.new(1)
 	s.foes.clear()
-	var y := STAGE.end.y - 16.0
-	s.hero.pos = Vector2(STAGE.position.x + 26, y)
-	s.hero.face = 1
-	rows.append([s.hero, "sword", 0])
-	_add("soldier", "soldier", 88, y)
-	_add("archer", "archer", 150, y)
-	_add("boss", "sweep", 230, y)
-	_add("boss", "overhead", 320, y)
-	_add("boss", "low", 410, y)
-	for r in rows:
-		r[0].was = r[0].pos
+	s.hero.pos = Vector2(-500, -500)  # (out of the way)
+	s.hero.was = s.hero.pos
 	vp = SubViewport.new()
 	vp.size = Vector2i(STAGE.size)
 	vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
@@ -43,8 +47,14 @@ func _initialize() -> void:
 	view = ShadowView.new()
 	view.sim = s
 	view.stage = STAGE
-	for r in rows:
-		view.names[r[0]] = "SWORD" if r[0] == s.hero else String(r[1]).to_upper()
+	for row in ROWS:
+		var list: Array = row[1]
+		for i in list.size():
+			var e: Array = list[i]
+			var x := STAGE.position.x + 18.0 + i * (STAGE.size.x - 40.0) / (list.size() - 1) - (14.0 if e[1] == "boss" else 0.0)
+			var u = _unit(String(e[1]), String(e[2]), Vector2(x, STAGE.position.y + float(row[0])))
+			units.append([u, String(e[3]), bool(e[4]), 2])
+			view.names[u] = e[0]
 	vp.add_child(view)
 	var tr := TextureRect.new()
 	tr.texture = vp.get_texture()
@@ -60,60 +70,51 @@ func _initialize() -> void:
 		_pictures.call_deferred()
 
 
-func _add(kind: String, what: String, x: float, y: float) -> void:
+func _unit(who: String, gear: String, at: Vector2):
 	var u = Shadow.Unit.new()
+	var kind := "soldier" if who == "hero" else who
 	var d: Dictionary = Shadow.FOES[kind]
 	u.kind = kind
-	u.rig = d.rig
+	u.rig = HERO_RIG if who == "hero" else d.rig
+	u.gear = gear
 	u.w = d.w
-	u.h = d.h
+	u.h = 20.0 if who == "hero" else d.h
 	u.scale = d.scale
-	u.most = d.hp
+	u.most = 999.0
 	u.hp = u.most
-	u.pos = Vector2(STAGE.position.x + x, y)
+	u.pos = at
+	u.was = at
+	u.home = at
 	u.face = 1
-	u.arm = d.rest
-	u.was_arm = u.arm
+	u.pose = s.hold_of(u)
+	u.was_pose = u.pose
 	s.foes.append(u)
-	rows.append([u, what, PAUSE])
+	return u
 
 
-## One step: each one starts its attack again once it's stood a while.
+## One step: each starts its attack again once it's stood a while, and goes
+## back to its place after.
 func _step() -> void:
-	for r in rows:
+	for r in units:
 		var u = r[0]
 		u.was = u.pos
-		u.was_arm = u.arm
-		u.was_grip = u.grip
+		u.was_pose = u.pose
 		if u.cur.is_empty():
-			if r[2] > 0:
-				r[2] -= 1
+			if u.pos != u.home:
+				u.pos = u.home
+				u.was = u.home
+			if r[3] > 0:
+				r[3] -= 1
 			else:
-				r[2] = PAUSE
-				_start(u, String(r[1]))
+				r[3] = PAUSE
+				if r[1] == "draw":
+					u.cur = {"k": "draw", "s": 0, "n": int(Shadow.FOES.archer.draw), "aim": 0.0}
+				else:
+					s.start_move(u, r[1], 0.0, 1.0, r[2])
 		s._act(u)
-		u.pos = u.was  # (stays put: no lunges walking it off)
 	for sh in s.shots.duplicate():
 		sh.was = sh.pos
 	s._fly()
-	s.hero.hp = s.hero.most
-	s.hero.st = Shadow.HERO.stamina
-	s.hero.hurt = 0
-
-
-func _start(u, what: String) -> void:
-	if u == s.hero:
-		s.attack(u.pos + Vector2(80, -17), false)
-		return
-	var d: Dictionary = Shadow.FOES[u.kind]
-	match what:
-		"soldier":
-			s._foe_swing(u, 0.0, [-60.0, 50.0], int(d.wind), int(d.act), int(d.rec), float(d.dmg))
-		"archer":
-			u.cur = {"k": "draw", "s": 0, "n": int(d.draw), "aim": 0.0}
-		_:
-			var mv: Dictionary = d.moves[what]
-			s._foe_swing(u, 0.0, mv.arc, int(mv.wind), int(mv.act), int(mv.rec), float(d.dmg), what)
 
 
 func _process(dt: float) -> bool:
@@ -128,7 +129,7 @@ func _process(dt: float) -> bool:
 
 
 func _pictures() -> void:
-	for i in 40:
+	for i in 44:
 		_step()
 		for t in [0.5, 1.0]:
 			view.t = t

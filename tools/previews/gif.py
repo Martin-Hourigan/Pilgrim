@@ -9,7 +9,7 @@ k = int(sys.argv[3]) if len(sys.argv) > 3 else 1
 picks = [int(x) for x in sys.argv[4].split(',')] if len(sys.argv) > 4 else [4, 10, 14]
 fs = [Image.open(f).convert('RGB') for f in sorted(glob.glob(folder + '/[0-9]*.png'))]
 fs = [f.resize((f.width * k, f.height * k), Image.NEAREST) for f in fs]
-fs[0].save(folder + '/' + name, save_all=True, append_images=fs[1:], duration=70, loop=0)
+fs[0].save(folder + '/' + name, save_all=True, append_images=fs[1:], duration=35, loop=0)
 w = Image.new('RGB', (fs[0].width, fs[0].height * len(picks)))
 for j, i in enumerate(picks):
     w.paste(fs[min(i, len(fs) - 1)], (0, j * fs[0].height))

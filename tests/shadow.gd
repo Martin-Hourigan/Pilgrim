@@ -32,8 +32,8 @@ func game(foes_: Array = []) -> Shadow:
 		u.pos = s.hero.pos + Vector2(f[1], 0)
 		u.was = u.pos
 		u.face = -1
-		u.arm = d.rest
-		u.was_arm = u.arm
+		u.pose = s.hold_of(u)
+		u.was_pose = u.pose
 		s.foes.append(u)
 	return s
 
@@ -114,7 +114,7 @@ func _moves() -> void:
 func _swings() -> void:
 	var s := game([["soldier", 14.0]])
 	var f = s.foes[0]
-	var b: Array = s.blade(s.hero, 0.0, s.hero.pos, 1)
+	var b: Array = s.blade(s.hero, {"h": Vector2(7, 0), "e": 0.0}, s.hero.pos, 1)
 	check(absf((b[1] as Vector2).distance_to(b[0]) - 15.6) < 0.5, "the blade is the puppet's: hand to tip 15.6 px")
 	check(s.attack(f.mid()), "ATTACK at him")
 	var a: float = s.hero.cur.aim
@@ -124,6 +124,7 @@ func _swings() -> void:
 	check(f.hp < f.most, "the swing hits him", str(f.hp))
 	check(s.hand.size() == hand + 1, "an ATTACK that hits draws a card")
 	var s2 := game([["soldier", -14.0]])
+	s2.foes[0].cur = {"k": "wait", "s": 0, "n": 99}
 	s2.attack(s2.foes[0].mid())
 	check(s2.hero.face == -1, "a point behind turns him")
 	steps(s2, 13)
@@ -137,6 +138,19 @@ func _swings() -> void:
 	s4.attack(s4.foes[0].mid())
 	steps(s4, 12)
 	check(s4.foes[0].hp == s4.foes[0].most, "out of reach: missed")
+	var s5 := game()
+	s5.attack(s5.hero.pos + Vector2(40, -17))
+	check(s5.hero.cur.m == "sword swipe", "ATTACK: the sword's swipe")
+	while not s5.hero.cur.is_empty():
+		s5.step()
+	s5.attack(s5.hero.pos + Vector2(40, -17))
+	check(s5.hero.cur.m == "sword stab", "straight after: the stab")
+	while not s5.hero.cur.is_empty():
+		s5.step()
+	s5.step()
+	s5.step()
+	s5.attack(s5.hero.pos + Vector2(40, -17))
+	check(s5.hero.cur.m == "sword swipe", "after a pause: the swipe again")
 
 
 func _foes() -> void:
@@ -183,6 +197,8 @@ func _foes() -> void:
 	g2.guard = true
 	for i in 16:
 		g2.step()
+		if g2.hero.hp < g2.hero.most:
+			break  # (the first blow)
 	check(g2.hero.hp > g2.hero.most - Shadow.FOES.soldier.dmg, "GUARD takes the edge off", str(g2.hero.hp))
 
 

@@ -77,7 +77,8 @@ static func _layout(rig: Dictionary, root: Transform2D, o: Dictionary) -> Array:
 		by_name[n["name"]] = n
 	var xf := {}
 	var order: Array = rig.get("nodes", []).duplicate()
-	order.sort_custom(func(a, b): return int(a.get("z", 0)) < int(b.get("z", 0)))
+	var zs: Dictionary = o.get("z", {})
+	order.sort_custom(func(a, b): return int(zs.get(a["name"], a.get("z", 0))) < int(zs.get(b["name"], b.get("z", 0))))
 	var hide: Dictionary = o.get("hide", {})
 	var only: Array = o.get("only", [])
 	var out := []
@@ -314,7 +315,8 @@ static func _world(name: String, by_name: Dictionary, root: Transform2D, o: Dict
 		var pz: Dictionary = o.get("pose", {}).get(name, {})
 		var pos: Vector2 = pz.get("pos", Vector2(n["pos"][0], n["pos"][1])) + Vector2(o.get("off", {}).get(name, Vector2.ZERO))
 		var rot := deg_to_rad(float(pz.get("rot", n.get("rot", 0.0)))) + float(o.get("rot", {}).get(name, 0.0))
-		var local := Transform2D(rot, Vector2.ONE * float(pz.get("grow", 1.0)), 0.0, pos)
+		var sc: Vector2 = Vector2.ONE * float(pz.get("grow", 1.0)) * Vector2(o.get("scale", {}).get(name, Vector2.ONE))
+		var local := Transform2D(rot, sc, 0.0, pos)
 		var parent = n.get("parent")
 		var base := root if parent == null or not by_name.has(parent) else _world(String(parent), by_name, root, o, xf)
 		t = base * local
