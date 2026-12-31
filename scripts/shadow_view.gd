@@ -252,6 +252,9 @@ func _unit(u) -> void:
 			rot[k] = j[k]
 	elif u.moving or (u == sim.hero and sim.hold != 0 and u.cur.is_empty()):
 		var quick: bool = u.pace / u.scale >= 2.5
+		if quick:
+			# one leg comes through each step, the other the next
+			ph = (float(u.strides) - 1.0 + t) * PI + PI / 2.0
 		var swing := 0.7 if quick else 0.45
 		var knee := 1.2 if quick else 0.6
 		rot["thigh_f"] = sin(ph) * swing

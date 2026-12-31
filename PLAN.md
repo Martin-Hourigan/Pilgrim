@@ -92,6 +92,6 @@ are now out of reach until there are staircases.
 DECIDED (Martin): up and down in the step, walking vs running feel; more leg frames in the jump.
 MY CALLS: the hip drops until the lower foot touches the ground, so the bob comes from
 the legs themselves (whole pixels). Anything moving 2.5 px a step or more (for its size)
-gets the quicker stride (wider legs, knees up, a slight lean): that's the hero; soldiers
+gets the quicker stride (wider legs, knees up, a slight lean), one leg through per step, the other the next (Martin), smooth between steps: that's the hero; soldiers
 and the knight get the slow walk. Jump legs blend by rising/falling speed: push off
 (back leg trailing), tucked over the top, reaching down; 2 steps of crouch on landing.

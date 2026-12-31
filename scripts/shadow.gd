@@ -164,6 +164,7 @@ class Unit extends RefCounted:
 	var walked := 0.0  # (for the legs)
 	var moving := false
 	var pace := 0.0  # px it walked this step
+	var strides := 0  # steps walked (a quick stride swaps legs every step)
 	var land := 0  # steps left crouched from landing
 	var pose := {}  # the weapon arm now (see HOLDS), and a step ago
 	var was_pose := {}
@@ -599,6 +600,7 @@ func step() -> void:
 		_move_x(hero, hold * HERO.walk)
 		hero.walked += HERO.walk
 		hero.pace = HERO.walk
+		hero.strides += 1
 		hero.moving = true
 	elif hero.air and hero.cur.is_empty() and hold != 0:
 		hero.face = hold
@@ -1119,4 +1121,5 @@ func _walk(f: Unit, px: float) -> void:
 	_move_x(f, f.face * px)
 	f.walked += px
 	f.pace = px
+	f.strides += 1
 	f.moving = true

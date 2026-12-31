@@ -23,8 +23,10 @@ func _initialize() -> void:
 ## One picture of the screen as it stands.
 func pic() -> void:
 	var hold: int = s.hold
-	g._process(0.0)  # (lays out the screen; it'd also take the walk from the keys)
+	var t: float = g.view.t
+	g._process(0.0)  # (lays out the screen; it'd also take the walk from the keys, and the time between steps)
 	s.hold = hold
+	g.view.t = t
 	for i in 2:
 		await process_frame
 	await RenderingServer.frame_post_draw
