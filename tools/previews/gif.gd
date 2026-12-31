@@ -1,0 +1,118 @@
+extends SceneTree
+## A GIF of SHADOW as it plays: the real game (shaders, light, grain) at 3x,
+## one picture per half step, cropped round the hero, the controls hidden.
+##   godot --path . --resolution 1152x648 --script res://tools/previews/gif.gd -- <scene> <out folder>
+##   python tools/previews/gif.py <out folder> <name>.gif
+## Not headless (it needs the screen drawn). Scenes are below; add one by
+## writing a func _scene_<name>() that sets things up and calls run()/pic().
+
+const CROP := Vector2(480, 300)  # px of the 1152x648 window, round the hero
+const LIFT := 40.0  # px the crop sits above his feet
+
+var g
+var s
+var out := ""
+var n := 0
+var cut := true  # crop round the hero (false: the whole screen, controls on)
+
+
+func _initialize() -> void:
+	_go.call_deferred()
+
+
+## One picture of the screen as it stands.
+func pic() -> void:
+	g._process(0.0)
+	for i in 2:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	var img: Image = root.get_texture().get_image()
+	if cut:
+		var k: float = g.screen.size.x / 384.0
+		var p: Vector2 = g.screen.position + (g.view.drawn_at(s.hero) - g.view.cam) * k - Vector2(0, LIFT)
+		var r := Rect2i(Vector2i((p - CROP / 2.0).round()), Vector2i(CROP))
+		r.position = r.position.clamp(Vector2i.ZERO, img.get_size() - r.size)
+		img = img.get_region(r)
+	img.save_png("%s/%03d.png" % [out, n])
+	n += 1
+
+
+## Steps, two pictures each (half way and the step's end).
+func run(steps: int) -> void:
+	for i in steps:
+		s.step()
+		g._see()
+		for t in [0.5, 1.0]:
+			g.view.t = t
+			g.view.aim_camera()
+			await pic()
+
+
+## Just one foe, of a kind, px ahead of him, facing him.
+func foe(kind: String, ahead: float) -> void:
+	for f in s.foes.duplicate():
+		if f.kind == kind:
+			f.pos = s.hero.pos + Vector2(ahead, 0)
+			f.was = f.pos
+			f.face = -1
+			f.aware = true
+			s.foes = [f]
+			return
+
+
+func _go() -> void:
+	var a: PackedStringArray = OS.get_cmdline_user_args()
+	out = a[1]
+	DirAccess.make_dir_recursive_absolute(out)
+	seed(2)
+	g = load("res://scenes/main.tscn").instantiate()
+	root.add_child(g)
+	g.keep = false
+	await process_frame
+	g.play()
+	g.set_process(false)
+	g.ui.visible = false
+	s = g.sim
+	await call("_scene_" + a[0])
+	quit()
+
+
+# ── Scenes ───────────────────────────────────────────────────────────────────
+
+## Stands, then a light swing aimed level, then one aimed up.
+func _scene_swing() -> void:
+	await run(4)
+	s.attack(s.hero.pos + Vector2(40, -12), false)
+	await run(12)
+	s.attack(s.hero.pos + Vector2(30, -40), false)
+	await run(12)
+
+
+## A soldier walks up and cuts; he waits it out, then swings back.
+func _scene_soldier() -> void:
+	s.hero.pos = Vector2(41 * 8, 24 * 8)
+	s.hero.was = s.hero.pos
+	foe("soldier", 40)
+	for i in 30:
+		s.wait()
+		await run(1)
+		if s.foes[0].cur.get("k", "") == "swing" and int(s.foes[0].cur.s) > 8:
+			break
+	s.attack(s.foes[0].mid(), false)
+	await run(12)
+
+
+## Taps of walk (one step each), a held walk, a jump.
+func _scene_move() -> void:
+	for i in 3:
+		s.hold = 1
+		await run(1)
+		s.hold = 0
+		await pic()
+		await pic()
+	s.hold = 1
+	await run(8)
+	s.jump()
+	await run(14)
+	s.hold = 0
+	await run(4)
