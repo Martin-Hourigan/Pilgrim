@@ -1,4 +1,4 @@
-# New game (no name yet)
+# SHADOW
 
 A side-on Salt and Sanctuary-style soulslike played in steps, like Pack-hero side-on. See PLAN.md.
 

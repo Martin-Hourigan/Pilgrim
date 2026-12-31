@@ -1,0 +1,290 @@
+extends Node2D
+## SHADOW drawn at its own pixels (a 384x216 SubViewport, shown scaled up with
+## shaders/light.gdshader darkening and dithering it): rock, ledges, torches,
+## the rest spot, the puppets (RigArt), red warnings of enemy swings, shots,
+## numbers. Between steps everyone is drawn part way (t), so it moves smoothly.
+
+const Shadow = preload("res://scripts/shadow.gd")
+const RigArt = preload("res://scripts/rig_art.gd")
+const W := 384
+const H := 216
+const BG := Color("0b0a10")
+const WALL := Color("1c1a22")
+const WALL_LINE := Color("15131a")
+const ROCK := Color("3a3540")
+const ROCK_TOP := Color("57505e")
+const ROCK_EDGE := Color("1a171e")
+const LEDGE := Color("6b4a30")
+const OUT := Color("141218")
+
+var sim
+var t := 1.0  # how far through the step being shown (0..1)
+var cam := Vector2.ZERO
+var time := 0.0
+var bits: Array = []  # {kind, at, t, text, c}: numbers, sparks
+var font: Font
+
+
+func _ready() -> void:
+	font = ThemeDB.fallback_font
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
+
+func _process(dt: float) -> void:
+	time += dt
+	for b in bits.duplicate():
+		b.t -= dt
+		if b.t <= 0.0:
+			bits.erase(b)
+	queue_redraw()
+
+
+func drawn_at(u) -> Vector2:
+	return u.was.lerp(u.pos, t)
+
+
+## The camera's corner: the hero a little low of middle, kept inside the map.
+func aim_camera() -> void:
+	var p: Vector2 = drawn_at(sim.hero)
+	var c := p - Vector2(W / 2.0, H * 0.5)
+	c.x = clampf(c.x, 0.0, sim.cols * Shadow.T - W)
+	c.y = clampf(c.y, 0.0, sim.rows * Shadow.T - H + 40.0)
+	cam = c.round()
+	position = -cam
+
+
+func saw(e: Dictionary) -> void:
+	match e.what:
+		"hit":
+			bits.append({"kind": "num", "at": e.at, "t": 0.6, "text": str(roundi(e.dmg)), "c": Color("ffd58a") if e.foe else Color("ff5a4a")})
+		"blocked":
+			bits.append({"kind": "spark", "at": e.at, "t": 0.25, "c": Color("ffe8b0")})
+		"dodged":
+			bits.append({"kind": "num", "at": sim.hero.mid(), "t": 0.5, "text": "-", "c": Color("c8ccd8")})
+		"splash":
+			bits.append({"kind": "spark", "at": e.at, "t": 0.3, "c": Color("ff8a3a") if e.kind == "fire" else (Color("8ad04a") if e.kind == "poison" else Color("e8e0c8"))})
+
+
+## Lights for the shader: [screen pos, radius, strength].
+func lights() -> Array:
+	var out: Array = []
+	var h: Vector2 = drawn_at(sim.hero) - cam - Vector2(0, 12)
+	out.append([h, 95.0, 0.75])
+	var r: Vector2 = sim.rest_at - cam - Vector2(0, 4)
+	out.append([r, 90.0 + 4.0 * sin(time * 9.0), 1.0])
+	for tp in sim.torches:
+		var p: Vector2 = tp - cam
+		if p.x > -80 and p.x < W + 80 and p.y > -80 and p.y < H + 80:
+			out.append([p, 70.0 + 3.0 * sin(time * 11.0 + tp.x), 0.9])
+	for s in sim.shots:
+		if s.kind in ["fire", "bolt"]:
+			out.append([(s.was as Vector2).lerp(s.pos, t) - cam, 40.0, 0.8])
+	if sim.flame == "fire" or sim.coat == "fire":
+		out.append([h, 60.0, 0.5])
+	return out.slice(0, 8)
+
+
+func _draw() -> void:
+	if sim == null:
+		return
+	aim_camera()
+	var x0 := maxi(0, floori(cam.x / Shadow.T))
+	var y0 := maxi(0, floori(cam.y / Shadow.T))
+	var x1 := mini(sim.cols - 1, x0 + W / Shadow.T + 1)
+	var y1 := mini(sim.rows - 1, y0 + H / Shadow.T + 1)
+	draw_rect(Rect2(cam, Vector2(W, H)), WALL)
+	# the back wall: rough blocks
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			var p := Vector2(x * Shadow.T, y * Shadow.T)
+			var c: String = sim.cell(x, y)
+			if c == "#":
+				continue
+			if (y % 2 == 0 and x % 3 == 0) or (y % 2 == 1 and x % 3 == 1):
+				draw_rect(Rect2(p, Vector2(1, Shadow.T)), WALL_LINE)
+			if y % 2 == 0:
+				draw_rect(Rect2(p, Vector2(Shadow.T, 1)), WALL_LINE)
+	# rock and ledges
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			var p := Vector2(x * Shadow.T, y * Shadow.T)
+			var c: String = sim.cell(x, y)
+			if c == "#":
+				draw_rect(Rect2(p, Vector2(Shadow.T, Shadow.T)), ROCK)
+				var hsh := (x * 73856093) ^ (y * 19349663)
+				if hsh % 5 == 0:
+					draw_rect(Rect2(p + Vector2(2 + hsh % 3, 3), Vector2(2, 1)), ROCK_EDGE)
+				if sim.cell(x, y - 1) != "#":
+					draw_rect(Rect2(p, Vector2(Shadow.T, 2)), ROCK_TOP)
+					draw_rect(Rect2(p + Vector2(0, -1), Vector2(Shadow.T, 1)), OUT)
+				if sim.cell(x - 1, y) != "#":
+					draw_rect(Rect2(p, Vector2(1, Shadow.T)), ROCK_EDGE)
+				if sim.cell(x + 1, y) != "#":
+					draw_rect(Rect2(p + Vector2(Shadow.T - 1, 0), Vector2(1, Shadow.T)), ROCK_EDGE)
+				if sim.cell(x, y + 1) != "#":
+					draw_rect(Rect2(p + Vector2(0, Shadow.T - 1), Vector2(Shadow.T, 1)), ROCK_EDGE)
+			elif c == "=":
+				draw_rect(Rect2(p + Vector2(0, -1), Vector2(Shadow.T, 4)), OUT)
+				draw_rect(Rect2(p, Vector2(Shadow.T, 2)), LEDGE)
+				if x % 2 == 0:
+					draw_rect(Rect2(p + Vector2(1, 2), Vector2(1, 4)), LEDGE.darkened(0.4))
+	_torches()
+	_rest_spot()
+	_warnings()
+	for f in sim.foes:
+		_unit(f)
+	_unit(sim.hero)
+	_shots()
+	for b in bits:
+		var k: float = 1.0 - b.t / 0.6
+		if b.kind == "num":
+			var c: Color = b.c
+			c.a = clampf(b.t * 3.0, 0.0, 1.0)
+			_label(b.at + Vector2(0, -6 - 10 * k), b.text, c)
+		elif b.kind == "spark":
+			for i in 6:
+				var a := TAU * i / 6.0 + time
+				draw_rect(Rect2((b.at + Vector2(cos(a), sin(a)) * (3.0 + 10.0 * (1.0 - b.t / 0.3))).round(), Vector2(1, 1)), b.c)
+
+
+func _label(at: Vector2, text: String, c: Color) -> void:
+	var p := at.round() - Vector2(text.length() * 2.5, 0)
+	draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, 2, OUT)
+	draw_string(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, c)
+
+
+func _flame_at(p: Vector2, c: Color, size: float) -> void:
+	var f := 0.5 + 0.5 * sin(time * 17.0 + p.x)
+	draw_rect(Rect2((p + Vector2(-size / 2, -size)).round(), Vector2(size, size + 1)), c.darkened(0.3))
+	draw_rect(Rect2((p + Vector2(-size / 4, -size * (1.3 + 0.3 * f))).round(), Vector2(maxf(1, size / 2), size * 0.8)), c)
+	draw_rect(Rect2((p + Vector2(-0.5, -size * 0.9)).round(), Vector2(1, maxf(1, size * 0.5))), Color("fff0c0"))
+
+
+func _torches() -> void:
+	for tp in sim.torches:
+		draw_rect(Rect2(tp + Vector2(-1, -1), Vector2(2, 6)), Color("4a3424"))
+		draw_rect(Rect2(tp + Vector2(-2, -2), Vector2(4, 2)), OUT)
+		_flame_at(tp + Vector2(0, -2), Color("ff9a3a"), 3.0)
+
+
+func _rest_spot() -> void:
+	var p: Vector2 = sim.rest_at
+	for i in 5:
+		draw_rect(Rect2(p + Vector2(-6 + i * 2.4, -2), Vector2(3, 2)), Color("5a5560") if i % 2 == 0 else Color("4a4550"))
+	draw_rect(Rect2(p + Vector2(-4, -3), Vector2(8, 1)), Color("3a2a20"))
+	_flame_at(p + Vector2(-1, -3), Color("ff8a2a"), 4.0)
+	_flame_at(p + Vector2(2, -3), Color("ffb040"), 3.0)
+	# a sword stuck in the ground by it
+	draw_rect(Rect2(p + Vector2(7, -14), Vector2(1, 12)), Color("a8adb5"))
+	draw_rect(Rect2(p + Vector2(5, -14), Vector2(5, 1)), Color("5a5560"))
+
+
+## Faint red arcs where an enemy's blade will sweep, while it winds up.
+func _warnings() -> void:
+	for f in sim.foes:
+		if not f.alive() or f.cur.get("k", "") != "swing":
+			continue
+		var c: Dictionary = f.cur
+		if int(c.s) > int(c.wind):
+			continue
+		var k := clampf(float(c.s) / maxf(1.0, float(c.wind)), 0.0, 1.0)
+		var col := Color(1, 0.2, 0.15, 0.25 + 0.5 * k)
+		var n := 10
+		var last := Vector2.INF
+		for i in n + 1:
+			var a := lerpf(float(c.from), float(c.to), float(i) / n)
+			var b: Array = sim.blade(f, a, f.pos, f.face)
+			var tip: Vector2 = b[1]
+			if last != Vector2.INF:
+				draw_line(last.round(), tip.round(), col, 1.0)
+			last = tip
+		if int(c.s) == int(c.wind) or (int(c.wind) - int(c.s)) <= 1:
+			draw_rect(Rect2((f.mid() + Vector2(-1, -f.h * 0.75 * f.scale)).round(), Vector2(2, 2)), Color("ff4a3a"))
+	for f in sim.foes:
+		if f.alive() and f.cur.get("k", "") == "draw":
+			var k := float(f.cur.s) / float(f.cur.n)
+			var a := deg_to_rad(float(f.cur.aim))
+			var from: Vector2 = sim.shoulder(f)
+			var dir := Vector2(cos(a) * f.face, sin(a))
+			var col := Color(1, 0.2, 0.15, 0.15 + 0.45 * k)
+			var p := from
+			for i in 18:
+				if sim.solid_at(p):
+					break
+				draw_rect(Rect2(p.round(), Vector2(1, 1)), col)
+				p += dir * 6.0
+
+
+func _unit(u) -> void:
+	if u.dead and u != sim.hero:
+		return
+	var p: Vector2 = drawn_at(u)
+	var o: Dictionary = sim.look(u, lerpf(u.was_arm, u.arm, t))
+	var rot: Dictionary = o.rot
+	# legs: a walk, or tucked in the air
+	var ph: float = u.walked * 0.35
+	if u.air:
+		rot["thigh_f"] = deg_to_rad(-35)
+		rot["shin_f"] = deg_to_rad(45)
+		rot["thigh_b"] = deg_to_rad(20)
+		rot["shin_b"] = deg_to_rad(30)
+	elif u.moving or (u == sim.hero and sim.hold != 0 and u.cur.is_empty()):
+		rot["thigh_f"] = sin(ph) * 0.55
+		rot["shin_f"] = maxf(0.0, sin(ph + 1.4)) * 0.7
+		rot["thigh_b"] = -sin(ph) * 0.55
+		rot["shin_b"] = maxf(0.0, -sin(ph + 1.4)) * 0.7
+	var c: Dictionary = u.cur
+	var r: Transform2D = sim.root(u, p, u.face)
+	if c.get("k", "") == "roll":
+		var k := float(c.s) / float(c.n)
+		r = Transform2D(0.0, p - Vector2(0, 8 * u.scale)) * Transform2D(k * TAU * u.face, Vector2.ZERO) \
+			* Transform2D(0.0, Vector2(u.face * u.scale, u.scale), 0.0, Vector2(0, 8 * u.scale))
+		rot["thigh_f"] = deg_to_rad(-80)
+		rot["shin_f"] = deg_to_rad(100)
+		rot["thigh_b"] = deg_to_rad(-70)
+		rot["shin_b"] = deg_to_rad(100)
+	elif c.get("k", "") == "drink":
+		rot["arm_b"] = deg_to_rad(-140)
+		rot["fore_b"] = deg_to_rad(-60)
+	if u.dead:
+		r = Transform2D(0.0, p) * Transform2D(-PI / 2 * u.face, Vector2.ZERO) * Transform2D(0.0, Vector2(u.face * u.scale, u.scale), 0.0, Vector2.ZERO)
+	if u.hurt > 0:
+		rot["torso"] = float(rot.get("torso", 0.0)) - 0.3
+	if u.hit_flash > 0:
+		o["all"] = Color("f4ecdc")
+	elif u.status.has("burn"):
+		o["recolor"] = {}
+	RigArt.draw(self, u.rig, r, o)
+	# what's held in the off hand, or on the blade
+	if u == sim.hero and (sim.flame != "" or sim.coat != ""):
+		var col := Color("ff8a2a") if (sim.flame == "fire" or sim.coat == "fire") else Color("8ad04a")
+		if sim.flame != "":
+			_flame_at(RigArt.point(u.rig, "off", r, o) + Vector2(0, 1), col, 3.0)
+		else:
+			var b: Array = sim.blade(u, lerpf(u.was_arm, u.arm, t), p, u.face)
+			for i in 4:
+				_flame_at((b[0] as Vector2).lerp(b[1], 0.3 + 0.2 * i), col, 2.0)
+	for k in u.status:
+		var col := Color("ff8a2a") if k == "burn" else Color("8ad04a")
+		if int(time * 8.0) % 2 == 0:
+			draw_rect(Rect2((p + Vector2(-2, -u.h * u.scale - 3)).round(), Vector2(1, 1)), col)
+			draw_rect(Rect2((p + Vector2(2, -u.h * u.scale * 0.6)).round(), Vector2(1, 1)), col)
+
+
+func _shots() -> void:
+	for s in sim.shots:
+		var p: Vector2 = (s.was as Vector2).lerp(s.pos, t)
+		var d: Vector2 = (s.vel as Vector2).normalized()
+		match String(s.kind):
+			"arrow", "foe arrow":
+				draw_line((p - d * 6).round(), p.round(), Color("c8a878"), 1.0)
+				draw_rect(Rect2(p.round() - Vector2(1, 1), Vector2(2, 2)), Color("d7dbe2"))
+			"bolt":
+				draw_rect(Rect2(p.round() - Vector2(2, 2), Vector2(4, 4)), Color("8ab0ff"))
+				draw_rect(Rect2(p.round() - Vector2(1, 1), Vector2(2, 2)), Color("e8f0ff"))
+				draw_line((p - d * 6).round(), p.round(), Color(0.5, 0.7, 1.0, 0.6), 1.0)
+			"fire":
+				_flame_at(p + Vector2(0, 2), Color("ff8a2a"), 4.0)
+			"poison":
+				draw_rect(Rect2(p.round() - Vector2(2, 2), Vector2(4, 4)), Color("6aa03a"))
+				draw_rect(Rect2(p.round() - Vector2(1, 1), Vector2(1, 1)), Color("c8f08a"))

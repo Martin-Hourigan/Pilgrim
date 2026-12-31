@@ -4,7 +4,7 @@ config_version=5
 
 [application]
 
-config/name="New Game"
+config/name="Shadow"
 config/description="A side-on soulslike played in steps."
 config/version="0.8"
 run/main_scene="res://scenes/main.tscn"
@@ -18,8 +18,8 @@ ScreenshotRecorder="*res://scripts/screenshot_recorder.gd"
 
 [display]
 
-window/size/viewport_width=540
-window/size/viewport_height=960
+window/size/viewport_width=1152
+window/size/viewport_height=648
 window/stretch/mode="disabled"
 window/handheld/orientation=6
 

@@ -1,46 +1,58 @@
-# NEW GAME (no name yet): the plan
+# SHADOW: the plan
 
-COHORT was scrapped 2026-12-31; this project (folder, phone updates, menu, settings) is kept for the new game.
-Nothing gets built until this plan is agreed.
+COHORT was scrapped 2026-12-31; this project (folder, phone updates, menu, settings) is kept for SHADOW.
 
-## What Martin asked for (DECIDED)
-- A Salt and Sanctuary-style side-scrolling Dark Souls-like, but turn based.
-- Basically a 2D side-scroller version of Pack-hero: time in steps like Pack-hero, so it plays close to real time;
-  free movement, not tiles.
-- Weapons and swinging; cards give you weapons and cast spells.
-- Not all the druid stuff.
+## DECIDED (Martin)
+- A Salt and Sanctuary-style side-scrolling Dark Souls-like, turn based: basically a 2D side-scroller version of
+  Pack-hero. Time in steps like Pack-hero so it plays close to real time; free movement, not tiles.
+- Weapons and swinging; cards give you weapons and cast spells. Not the druid stuff.
 - A grungy pixel art style like Pack-hero's.
+- Jumping, in some form: a lot of cards will play with verticality.
+- You're a suit of armour, with a sallet for a helmet.
+- Most attacks can be aimed somewhat: a light attack has an arc you aim it in, and then its swing arc.
+- You only face one way (left or right).
+- You can dodge (roll) through most enemies, but some block you.
+- The name is SHADOW.
+- Cards, and everything else below: my assumptions, accepted.
 
-## How it would work (taken from Pack-hero, side-on)
-- Time goes in STEPS, everyone together (0.07 s a step on screen). The world only moves while you're doing
-  something; let go and it waits. Holding walk keeps it going, so it plays nearly real time.
-- An attack is a clip on the puppet, one frame a step: wind-up, swing, way back. The blade hits where the puppet's
-  blade actually is, swept between steps, so a dodge can be planned against the real swing.
-- Movement in pixels: walk, run, roll (safe for its first steps), all at Pack-hero's numbers to start.
-- Health, stamina, GUARD, FLASK, WAIT, LOCK, as in Pack-hero.
-- The cards as in Pack-hero's CARDS mode: ATTACK always there; a hit with ATTACK draws a card; HEAVY is a card;
-  weapon cards give you that weapon for a while; spell cards cast (thrown fire, areas on the floor, readied shots).
-- The look: a 384x216 pixel screen scaled up, outlined puppets, dithered shading, dark with lit areas; Pack-hero's
-  side columns for the buttons and cards (landscape), its thumbstick for walking.
+## BUILT (first pass, 2026-12-31)
+- Steps of 0.07 s, everyone together; the world waits when you stop. Holding walk keeps it going.
+- Walk, jump (an arc of steps), drop through ledges, roll (safe for its first 4 steps), GUARD, FLASK, WAIT.
+- ATTACK: tap or click the picture and he swings toward that point: aimed up to 75 degrees up or down, the swing's
+  arc laid round the aim. A point behind him turns him first (a step). The blade is the puppet's real blade, swept
+  between steps. The ATTACK button swings straight ahead.
+- Enemies: soldier (walks up, cuts aimed at you), archer (draws, then shoots where you were when it started), the
+  knight (boss, big, can't be rolled through: sweep, overhead, and a low sweep you can jump). A red arc shows where
+  an enemy's blade will sweep while it winds up; a red dotted line shows where the archer's aiming.
+- Cards: hold 5, dealt 3, an ATTACK that hits draws one, the deck reshuffles from used cards when it runs out.
+  HEAVY x3 (aimed: harder, wider, slower swing stepping in), GREATSWORD and SPEAR (yours for 5 swings, then the sword
+  is back; the spear stabs along the aim), SHIELD (in the off hand, stops 5 blows from the front while GUARD's up),
+  FIRE and POISON (held in the off hand: tap the picture to throw it in an arc, or BLADE to put it on the sword for 3
+  hits; burning / poison hurt over time), BOW (one arrow, aimed, drops a little), BOLT (aimed, flies straight).
+- The level: a rest spot (fire with a sword stuck by it), a step up, a pit, the archer on a high ledge, ledges up to a
+  raised floor, a drop into the knight's arena; the door shuts behind you until he's dead.
+- Dying: YOU DIED, tap to rise at the fire. Resting at the fire (REST when next to it, no enemy after you): healed,
+  flasks back, the deck shuffled and dealt, every enemy back (the knight stays dead once slain).
+- Looks: 384x216 pixels scaled up; dark, lit by the fire, torches, you (a little) and fire/bolts, in dithered steps
+  with grain (shaders/light.gdshader). Puppets are rig files (art/*.rig.json) drawn like Pack-hero's.
+- Controls (landscape): walk/jump/drop bottom left, actions bottom right, cards top right, bars top left.
+  Keys: A/D walk, W/Space jump, S drop, Shift roll, F guard, R flask, Q wait, B blade, E rest, 1-5 cards, Esc.
 
-## My calls, for you to check (nothing below is decided)
-1. JUMPING. Salt and Sanctuary has jumps, ledges and falls. I'd add JUMP as an action of a few steps (an arc), with
-   platforms you can drop through, and falls that hurt past a height. Or no jumping at first, just flat floors,
-   slopes and stairs?
-2. WHO YOU ARE. A plain human (hooded wanderer, like Pack-hero's hero) with a sword to start?
-3. FIRST WEAPON AND CARDS. Start with a sword. A first deck taken from Pack-hero, renamed off the druid:
-   HEAVY x3, GREATSWORD, SPEAR, SHIELD, FIRE (held then thrown, or put on the blade), POISON, a BOW (one shot),
-   a readied BOLT. Or would you rather name the first cards yourself?
-4. SIDE-ON RULES THAT DON'T EXIST IN PACK-HERO: you face left or right only (no turning to any angle); swings are
-   high/middle/low arcs; an enemy behind you has to be turned to (1 step). Rolling passes through enemies.
-5. FIRST SLICE. One stretch of level: a rest spot (a bonfire-like place), a few rooms joined left and right with a
-   ladder or two, 2 enemies (a soldier with a sword, an archer), and the big knight from Pack-hero at the end as a
-   boss. Dying sends you back to the rest spot with enemies back. No levelling up yet.
-6. ART. New side-on puppets made the same way as Pack-hero's (rig files you can edit in the puppet editor);
-   Pack-hero's puppets are top-down so they can't be reused as they are.
-7. CODE. Written fresh in this project, copying Pack-hero's pieces that carry over (the puppet drawing, the step
-   clock, the pixel screen and buttons) rather than its whole top-down fight code.
-8. NAME. Still none; the menu says NEW GAME and the app keeps its current name until you pick one.
+## My calls, to check (all numbers placeholder)
+- Sizes: he's about 20 px tall on the 384x216 screen; the knight 1.7x.
+- He walks 3 px a step; jumps about 43 px high; rolls 7 steps x 5 px; stamina 100, back 4 a step (2 with GUARD).
+- Sword: 20 damage, wind-up 3 steps, swing 3, back 4, arc from 60 above the aim to 50 below.
+- GUARD with the sword: half a blow gets through, 15 stamina. Attacking, rolling, drinking or casting drops GUARD.
+- No running yet. No fall damage. No ladders. The pit isn't deadly.
+- Soldier 60 hp, archer 40, knight 520. Being hit stops you 3 steps and pushes you back 5 px.
+- Enemies wake when they see you (150 px soldier, 220 archer), won't walk off edges, and the knight wakes when
+  the door shuts.
+- 3 flasks, each gives back 60% over 4 steps.
+- The rest spot's REST button only shows with no enemy after you.
+- No levelling up, no souls/salt to drop yet.
 
-## Code now
-scripts/main.gd: the menu and settings only. update.gd / updater.gd: phone updates. tests/menu.gd.
+## Code
+scripts/shadow.gd the rules (no drawing); shadow_view.gd the picture; main.gd menu, buttons, HUD, input;
+level_map.gd the map (tools/make_level.py writes it); rig_art.gd draws rigs (copied from Pack-hero).
+art/*.rig.json from tools/make_rigs.py (one-off: don't run it again once a rig's been edited in the puppet editor).
+tests/shadow.gd (python tools/test.py shadow); tools/look.gd takes pictures.

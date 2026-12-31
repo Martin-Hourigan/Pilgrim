@@ -1,0 +1,263 @@
+extends "res://tests/suite.gd"
+## SHADOW: the map, moving, swings, enemies, cards, dying and resting, the
+## screen.   python tools/test.py shadow  (or shadow:moves,swings,...)
+
+const Shadow = preload("res://scripts/shadow.gd")
+
+
+func _initialize() -> void:
+	start(90.0)
+	_go.call_deferred()
+
+
+func _go() -> void:
+	await process_frame
+	await run_sections("shadow", ["map", "moves", "swings", "foes", "cards", "rest", "screen"])
+
+
+## A fresh game with no enemies (or just the ones given, by kind, px ahead).
+func game(foes_: Array = []) -> Shadow:
+	var s := Shadow.new(1)
+	s.foes.clear()
+	for f in foes_:
+		var u := Shadow.Unit.new()
+		var d: Dictionary = Shadow.FOES[f[0]]
+		u.kind = f[0]
+		u.rig = d.rig
+		u.w = d.w
+		u.h = d.h
+		u.scale = d.scale
+		u.most = d.hp
+		u.hp = u.most
+		u.pos = s.hero.pos + Vector2(f[1], 0)
+		u.was = u.pos
+		u.face = -1
+		u.arm = d.rest
+		u.was_arm = u.arm
+		s.foes.append(u)
+	return s
+
+
+func steps(s: Shadow, n: int) -> void:
+	for i in n:
+		s.step()
+
+
+## Steps with the enemies standing still and taking it.
+func calm(s: Shadow, n: int) -> void:
+	for i in n:
+		for f in s.foes:
+			f.cur = {"k": "wait", "s": 0, "n": 9999}
+			f.hurt = 0
+		s.step()
+
+
+func _map() -> void:
+	var s := Shadow.new(1)
+	var kinds := {}
+	for f in s.foes:
+		kinds[f.kind] = kinds.get(f.kind, 0) + 1
+	check(s.rest_at != Vector2.ZERO and s.hero.pos == s.rest_at, "he starts at the rest spot")
+	check(kinds.get("soldier", 0) == 3 and kinds.get("archer", 0) == 1 and kinds.get("boss", 0) == 1, "3 soldiers, an archer, the knight", str(kinds))
+	check(s.ground_under(s.hero.pos) and not s.hero.air, "standing on the ground")
+	check(s.hand.size() == Shadow.DEAL, "dealt %d cards" % Shadow.DEAL)
+
+
+func _moves() -> void:
+	var s := game()
+	check(not s.busy(), "nothing pressed: the world waits")
+	var x := s.hero.pos.x
+	s.hold = 1
+	check(s.busy(), "walk held: steps come")
+	steps(s, 10)
+	check(is_equal_approx(s.hero.pos.x, x + 30.0) and s.hero.face == 1, "10 steps right: 30 px", str(s.hero.pos.x - x))
+	s.hold = -1
+	steps(s, 200)
+	check(s.hero.pos.x > 8.0 and s.hero.pos.x < 16.0, "the left wall stops him", str(s.hero.pos.x))
+	s.hold = 0
+	var y := s.hero.pos.y
+	check(s.jump(), "jumps")
+	var top := y
+	for i in 40:
+		s.step()
+		top = minf(top, s.hero.pos.y)
+	check(y - top > 36.0 and y - top < 50.0 and not s.hero.air and is_equal_approx(s.hero.pos.y, y), "up about 43 px and back down", str(y - top))
+	# onto the step up (3 squares high), from beside it
+	s.hero.pos = Vector2(33 * 8 - 6, y)
+	s.hold = 1
+	s.jump()
+	steps(s, 9)
+	s.hold = 0
+	steps(s, 25)
+	check(is_equal_approx(s.hero.pos.y, 21 * 8), "jumped up onto the step", str(s.hero.pos))
+	# a ledge: land on it from below, then drop through
+	var l := Vector2(66 * 8, 19 * 8)
+	s.hero.pos = l + Vector2(0, 40)
+	s.hero.air = false
+	s.jump()
+	steps(s, 30)
+	check(not s.hero.air and s.hero.pos.y > l.y + 1, "too far below: he doesn't reach the archer's ledge", str(s.hero.pos))
+	s.hero.pos = l + Vector2(0, -6)
+	s.hero.air = true
+	steps(s, 10)
+	check(is_equal_approx(s.hero.pos.y, l.y), "lands on a ledge", str(s.hero.pos))
+	check(s.drop_down(), "drops")
+	steps(s, 20)
+	check(s.hero.pos.y > l.y + 20, "through the ledge", str(s.hero.pos))
+	var st: float = s.hero.st
+	x = s.hero.pos.x
+	check(s.roll(-1), "rolls")
+	steps(s, Shadow.HERO.roll.steps)
+	check(s.hero.pos.x < x - 20 and s.hero.st < st, "rolled left, stamina spent", str(s.hero.pos.x - x))
+
+
+func _swings() -> void:
+	var s := game([["soldier", 14.0]])
+	var f = s.foes[0]
+	var b: Array = s.blade(s.hero, 0.0, s.hero.pos, 1)
+	check(absf((b[1] as Vector2).distance_to(b[0]) - 15.6) < 0.5, "the blade is the puppet's: hand to tip 15.6 px")
+	check(s.attack(f.mid()), "ATTACK at him")
+	var a: float = s.hero.cur.aim
+	check(absf(a) < 30.0, "aimed about level", str(a))
+	var hand := s.hand.size()
+	steps(s, 12)
+	check(f.hp < f.most, "the swing hits him", str(f.hp))
+	check(s.hand.size() == hand + 1, "an ATTACK that hits draws a card")
+	var s2 := game([["soldier", -14.0]])
+	s2.attack(s2.foes[0].mid())
+	check(s2.hero.face == -1, "a point behind turns him")
+	steps(s2, 13)
+	check(s2.foes[0].hp < s2.foes[0].most, "and hits what's behind")
+	var s3 := game([["soldier", 14.0]])
+	s3.attack(s3.hero.pos + Vector2(10, -80))
+	steps(s3, 12)
+	check(s3.hero.cur.is_empty(), "swing over")
+	var s4 := game([["soldier", 40.0]])
+	s4.foes[0].aware = false
+	s4.attack(s4.foes[0].mid())
+	steps(s4, 12)
+	check(s4.foes[0].hp == s4.foes[0].most, "out of reach: missed")
+
+
+func _foes() -> void:
+	var s := game([["soldier", 60.0]])
+	var f = s.foes[0]
+	s.hold = 0
+	var got := false
+	for i in 80:
+		s.step()
+		if s.hero.hp < s.hero.most:
+			got = true
+			break
+	check(f.aware and got, "a soldier sees him, comes and cuts him")
+	# rolling through a soldier's swing
+	var r := game([["soldier", 16.0]])
+	var g = r.foes[0]
+	g.aware = true
+	r.step()
+	check(g.cur.get("k", "") == "swing", "it winds up")
+	while int(g.cur.s) < int(g.cur.wind) - 1:
+		r.step()
+	r.roll(1)
+	steps(r, 4)
+	check(r.hero.hp == r.hero.most, "rolled through the swing: unhurt")
+	check(r.hero.pos.x > g.pos.x, "and out the other side")
+	# the knight can't be rolled through
+	var k := game([["boss", 30.0]])
+	k.foes[0].aware = false
+	k.foes[0].cur = {"k": "wait", "s": 0, "n": 99}
+	k.roll(1)
+	steps(k, 8)
+	check(k.hero.pos.x < k.foes[0].pos.x, "the knight blocks the way")
+	# the archer
+	var a := game([["archer", 120.0]])
+	var hit := false
+	for i in 60:
+		a.step()
+		if a.hero.hp < a.hero.most:
+			hit = true
+			break
+	check(hit, "the archer's arrow hits him")
+	var g2 := game([["soldier", 16.0]])
+	g2.foes[0].aware = true
+	g2.guard = true
+	for i in 16:
+		g2.step()
+	check(g2.hero.hp > g2.hero.most - Shadow.FOES.soldier.dmg, "GUARD takes the edge off", str(g2.hero.hp))
+
+
+func _cards() -> void:
+	var s := game([["soldier", 20.0]])
+	s.hand = ["greatsword", "shield", "fire", "heavy", "bow"]
+	check(s.play(0) and s.weapon == "greatsword", "GREATSWORD in hand")
+	calm(s, 3)
+	for i in 5:
+		s.foes[0].hp = 999
+		s.attack(s.foes[0].mid())
+		calm(s, 16)
+	check(s.weapon == "sword", "5 swings, then the sword's back")
+	check(s.play(0) and s.blocks == 5, "SHIELD up")
+	calm(s, 3)
+	s.guard = true
+	var hp: float = s.hero.hp
+	s._hurt_hero(s.foes[0], 30.0)
+	check(s.hero.hp == hp and s.blocks == 4, "the shield stops a blow")
+	check(s.play(0) and s.flame == "fire", "FIRE in the off hand")
+	calm(s, 4)
+	check(s.loose("fire", s.foes[0].mid()), "thrown")
+	var burned := false
+	for i in 30:
+		s.step()
+		if s.foes[0].status.has("burn"):
+			burned = true
+	check(burned and s.flame == "", "it burns him")
+	check(s.use_aimed(0, s.foes[0].mid()) and s.hero.cur.heavy, "HEAVY swings")
+	calm(s, 20)
+	check(s.used[-1] == "heavy", "the card's used")
+
+
+func _rest() -> void:
+	var s := game([["soldier", 16.0]])
+	s.hero.hp = 1
+	s.foes[0].aware = true
+	for i in 40:
+		s.step()
+	check(not s.hero.alive() and s.dead_at > 0, "he dies")
+	check(not s.busy(), "and the world stops")
+	s.rest()
+	check(s.hero.alive() and s.hero.hp == s.hero.most and s.foes.size() == 5 and s.flasks == Shadow.HERO.flasks, "rest: healed, flasks back, enemies back")
+
+
+func _screen() -> void:
+	var g = load("res://scenes/main.tscn").instantiate()
+	root.add_child(g)
+	g.keep = false
+	await frames(3)
+	check(g.mode == "menu", "the menu")
+	g.play()
+	await frames(3)
+	check(g.mode == "game" and g.sim != null, "PLAY")
+	var x: float = g.sim.hero.pos.x
+	var t := InputEventScreenTouch.new()
+	t.position = g.pad_rect("right").get_center()
+	t.pressed = true
+	t.index = 0
+	g._unhandled_input(t)
+	for i in 30:
+		await process_frame
+	t.pressed = false
+	g._unhandled_input(t)
+	await frames(3)
+	check(g.sim.hero.pos.x > x + 3.0, "holding the right button walks", str(g.sim.hero.pos.x - x))
+	var a := InputEventScreenTouch.new()
+	a.position = g.vs() / 2.0 + Vector2(60, 0)
+	a.pressed = true
+	a.index = 1
+	g._unhandled_input(a)
+	await frames(1)
+	check(g.sim.hero.cur.get("k", "") == "swing", "a tap on the picture attacks")
+	g.settings = true
+	await frames(2)
+	g.quit_game()
+	await frames(2)
+	check(g.mode == "menu", "back to the menu")

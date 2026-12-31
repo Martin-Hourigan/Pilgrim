@@ -19,12 +19,13 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GODOT = os.environ.get("GODOT", r"C:\Users\Martin\Programming\Projects\Games\Godot\Godot_v4.5.1-stable_mono_win64"
     r"\Godot_v4.5.1-stable_mono_win64\Godot_v4.5.1-stable_mono_win64_console.exe")
-SUITES = ["menu"]
-LIMIT = {"menu": 40}
+SUITES = ["shadow"]
+LIMIT = {"shadow": 100}
 RULES = [
-    ("scripts/*.gd", ["menu"]),
-    ("scenes/*.tscn", ["menu"]),
-    ("tests/*.gd", ["menu"]),
+    ("scripts/*.gd", ["shadow"]),
+    ("scenes/*.tscn", ["shadow"]),
+    ("tests/*.gd", ["shadow"]),
+    ("art/*.json", ["shadow"]),
 ]
 
 
