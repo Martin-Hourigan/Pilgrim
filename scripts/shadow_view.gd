@@ -193,7 +193,7 @@ func _warnings() -> void:
 		var last := Vector2.INF
 		for i in n + 1:
 			var a := lerpf(float(c.from), float(c.to), float(i) / n)
-			var b: Array = sim.blade(f, a, f.pos, f.face)
+			var b: Array = sim.blade(f, a, f.pos, f.face, 0.0)
 			var tip: Vector2 = b[1]
 			if last != Vector2.INF:
 				draw_line(last.round(), tip.round(), col, 1.0)
@@ -219,7 +219,7 @@ func _unit(u) -> void:
 	if u.dead and u != sim.hero:
 		return
 	var p: Vector2 = drawn_at(u)
-	var o: Dictionary = sim.look(u, lerpf(u.was_arm, u.arm, t))
+	var o: Dictionary = sim.look(u, lerpf(u.was_arm, u.arm, t), lerpf(u.was_grip, u.grip, t))
 	var rot: Dictionary = o.rot
 	# legs: a walk, or tucked in the air
 	var ph: float = u.walked * 0.35
@@ -261,7 +261,7 @@ func _unit(u) -> void:
 		if sim.flame != "":
 			_flame_at(RigArt.point(u.rig, "off", r, o) + Vector2(0, 1), col, 3.0)
 		else:
-			var b: Array = sim.blade(u, lerpf(u.was_arm, u.arm, t), p, u.face)
+			var b: Array = sim.blade(u, lerpf(u.was_arm, u.arm, t), p, u.face, lerpf(u.was_grip, u.grip, t))
 			for i in 4:
 				_flame_at((b[0] as Vector2).lerp(b[1], 0.3 + 0.2 * i), col, 2.0)
 	for k in u.status:

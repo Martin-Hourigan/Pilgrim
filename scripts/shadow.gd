@@ -27,8 +27,8 @@ const HERO := {
 ## starts and ends around the aim. thrust: a stab along the aim, no arc.
 ## swings: a summoned weapon lasts this many.
 const WEAPONS := {
-	"sword": {"name": "SWORD", "part": "sword", "reach": 15.6, "dmg": 20, "st": 15, "wind": 3, "act": 3, "rec": 4, "arc": [-60.0, 50.0], "rest": -50.0},
-	"greatsword": {"name": "GREATSWORD", "part": "greatsword", "reach": 25.0, "dmg": 36, "st": 25, "wind": 5, "act": 3, "rec": 6, "arc": [-80.0, 60.0], "rest": -40.0, "swings": 5},
+	"sword": {"name": "SWORD", "part": "sword", "reach": 15.6, "dmg": 20, "st": 15, "wind": 3, "act": 3, "rec": 4, "arc": [-60.0, 50.0], "rest": 30.0},
+	"greatsword": {"name": "GREATSWORD", "part": "greatsword", "reach": 25.0, "dmg": 36, "st": 25, "wind": 5, "act": 3, "rec": 6, "arc": [-80.0, 60.0], "rest": 40.0, "swings": 5},
 	"spear": {"name": "SPEAR", "part": "spear", "reach": 24.5, "dmg": 24, "st": 15, "wind": 3, "act": 2, "rec": 4, "thrust": true, "rest": -10.0, "swings": 5},
 }
 ## HEAVY (a card): the weapon's swing, harder, wider and slower, stepping in.
@@ -36,11 +36,11 @@ const HEAVY := {"dmg": 1.8, "st": 1.8, "wind": 3, "rec": 2, "arc": [-100.0, 70.0
 
 const FOES := {
 	"soldier": {"rig": "res://art/soldier.rig.json", "hp": 60, "w": 8.0, "h": 20.0, "scale": 1.0, "walk": 1.5, "see": 150.0,
-		"weapon": "sword", "dmg": 18, "wind": 6, "act": 3, "rec": 8, "near": 15.0, "rest": -50.0},
+		"weapon": "sword", "dmg": 18, "wind": 6, "act": 3, "rec": 8, "near": 15.0, "rest": 30.0},
 	"archer": {"rig": "res://art/archer.rig.json", "hp": 40, "w": 8.0, "h": 20.0, "scale": 1.0, "walk": 0.0, "see": 220.0,
 		"weapon": "bow", "dmg": 15, "draw": 10, "rec": 14, "rest": 0.0},
 	"boss": {"rig": "res://art/boss.rig.json", "hp": 520, "w": 14.0, "h": 34.0, "scale": 1.7, "walk": 1.6, "see": 400.0,
-		"weapon": "greatsword", "dmg": 34, "near": 38.0, "rest": -40.0, "solid": true, "poise": true,
+		"weapon": "greatsword", "dmg": 34, "near": 38.0, "rest": 40.0, "solid": true, "poise": true,
 		"moves": {
 			"sweep": {"arc": [-60.0, 50.0], "wind": 8, "act": 3, "rec": 10, "dmg": 1.0},
 			"overhead": {"arc": [-120.0, 40.0], "wind": 10, "act": 3, "rec": 12, "dmg": 1.3},
@@ -96,8 +96,10 @@ class Unit extends RefCounted:
 	var home := Vector2.ZERO
 	var walked := 0.0  # (for the legs)
 	var moving := false
-	var arm := -50.0  # the front arm's angle now, and a step ago
-	var was_arm := -50.0
+	var arm := 30.0  # the front arm's angle now, and a step ago
+	var was_arm := 30.0
+	var grip := 1.0  # 1 = held at guard (arm low, elbow bent, wrist tips the blade up); 0 = the arm out behind the blade
+	var was_grip := 1.0
 	var reach_off := 0.0  # (a thrust pushes the hand out)
 	var drop := 0  # steps left falling through ledges
 	var status := {}  # name -> steps left
@@ -489,6 +491,7 @@ func step() -> void:
 		u.was = u.pos
 		u.was_face = u.face
 		u.was_arm = u.arm
+		u.was_grip = u.grip
 		u.moving = false
 		u.hit_flash = maxi(0, u.hit_flash - 1)
 	for s in shots:
@@ -532,6 +535,7 @@ func _act(u: Unit) -> void:
 	if u.cur.is_empty():
 		var rest_a: float = (weapon_spec().rest if u == hero else float(FOES[u.kind].rest))
 		u.arm = lerpf(u.arm, rest_a, 0.5)
+		u.grip = lerpf(u.grip, 1.0, 0.5)
 		return
 	var c := u.cur
 	c.s = int(c.s) + 1
@@ -554,11 +558,13 @@ func _act(u: Unit) -> void:
 			_swing_step(u, c)
 		"cast":
 			u.arm = lerpf(u.arm, float(c.aim), 0.6)
+			u.grip = lerpf(u.grip, 0.0, 0.6)
 			if c.s >= c.n:
 				_shoot(u, String(c.shot), float(c.aim))
 				u.cur = {"k": "wait", "s": 0, "n": 2}
 		"draw":  # (an archer drawing)
 			u.arm = float(c.aim)
+			u.grip = 0.0
 			if c.s >= c.n:
 				_shoot(u, "foe arrow", float(c.aim))
 				u.cur = {"k": "wait", "s": 0, "n": int(FOES[u.kind].rec)}
@@ -578,6 +584,13 @@ func _swing_step(u: Unit, c: Dictionary) -> void:
 		if swings > 0:
 			swings -= 1
 			c["last"] = swings == 0
+	var e := func(x: float) -> float: return smoothstep(0.0, 1.0, x)
+	if s <= wind:
+		u.grip = 1.0 - e.call(float(s) / wind)
+	elif s <= wind + act:
+		u.grip = 0.0
+	else:
+		u.grip = e.call(float(s - wind - act) / rec)
 	if c.thrust:
 		u.arm = float(c.aim)
 		if s <= wind:
@@ -587,13 +600,13 @@ func _swing_step(u: Unit, c: Dictionary) -> void:
 		else:
 			u.reach_off = lerpf(7.0, 0.0, float(s - wind - act) / rec)
 	elif s <= wind:
-		u.arm = lerpf(float(c.rest), float(c.from), float(s) / wind)
+		u.arm = lerpf(float(c.rest), float(c.from), e.call(float(s) / wind))
 	elif s <= wind + act:
-		u.arm = lerpf(float(c.from), float(c.to), float(s - wind) / act)
+		u.arm = lerpf(float(c.from), float(c.to), e.call(float(s - wind) / act))
 		if float(c.get("lunge", 0.0)) > 0.0:
 			_move_x(u, u.face * float(c.lunge))
 	else:
-		u.arm = lerpf(float(c.to), float(c.rest), float(s - wind - act) / rec)
+		u.arm = lerpf(float(c.to), float(c.rest), e.call(float(s - wind - act) / rec))
 	c["live"] = s > wind and s <= wind + act
 	if s >= wind + act + rec:
 		u.cur = {}
@@ -673,14 +686,28 @@ func _keep_apart() -> void:
 # ── Blades ───────────────────────────────────────────────────────────────────
 
 ## How the puppet's drawn: joint turns, swaps and shown parts.
-func look(u: Unit, arm: float = INF) -> Dictionary:
+## The rig's options for drawing u (and finding its blade) with the blade at
+## angle arm and the grip at g. The blade points along arm whatever the grip;
+## the grip only moves the arm under it: at guard the upper arm hangs, the
+## forearm comes forward and the wrist tips the blade up; swinging, the arm
+## reaches out behind the blade but less far, so the wrist cocks at the ends.
+func look(u: Unit, arm: float = INF, g: float = INF) -> Dictionary:
 	var a := u.arm if arm == INF else arm
+	var gr := u.grip if g == INF else g
 	var rot := {}
 	var torso := 0.0
 	if u.cur.get("k", "") == "swing" and bool(u.cur.get("live", false)):
 		torso = 8.0
+	var up := lerpf(a * 0.7 + 15.0, 65.0, gr)  # upper arm, degrees (minus up)
+	var fore := lerpf(a * 0.85 + 5.0, -10.0, gr)  # forearm
+	if u == hero and guard and blocks <= 0 and u.cur.is_empty():
+		up = 35.0
+		fore = -35.0
+		a = -85.0
 	rot["torso"] = deg_to_rad(torso)
-	rot["arm_f"] = deg_to_rad(a + 50.0 - torso)
+	rot["arm_f"] = deg_to_rad(up + 50.0 - torso)
+	rot["fore_f"] = deg_to_rad(fore - up)
+	rot["hand"] = deg_to_rad(a - fore)
 	var o := {"rot": rot}
 	var part := "sword"
 	var reach := 15.6
@@ -697,8 +724,6 @@ func look(u: Unit, arm: float = INF) -> Dictionary:
 		o["pose"] = {"off_item": {"vis": true}}
 		rot["arm_b"] = deg_to_rad(-60.0 if guard else -30.0)
 		rot["fore_b"] = deg_to_rad(10.0)
-	elif u == hero and guard:
-		rot["arm_f"] = deg_to_rad(-75.0 + 50.0)
 	return o
 
 
@@ -709,8 +734,8 @@ func root(u: Unit, at: Vector2 = Vector2.INF, face := 0) -> Transform2D:
 
 
 ## The blade (hand to tip) with the arm at angle a, the body at p.
-func blade(u: Unit, a: float, p: Vector2, face: int) -> Array:
-	var o := look(u, a)
+func blade(u: Unit, a: float, p: Vector2, face: int, g: float = INF) -> Array:
+	var o := look(u, a, g)
 	var r := root(u, p, face)
 	return [RigArt.point(u.rig, "hand", r, o), RigArt.point(u.rig, "tip", r, o)]
 
@@ -733,7 +758,7 @@ func _swept(u: Unit, v: Unit) -> bool:
 	var box := v.box()
 	for k in SWEEP + 1:
 		var t := float(k) / SWEEP
-		var b := blade(u, lerpf(u.was_arm, u.arm, t), u.was.lerp(u.pos, t), u.face)
+		var b := blade(u, lerpf(u.was_arm, u.arm, t), u.was.lerp(u.pos, t), u.face, lerpf(u.was_grip, u.grip, t))
 		for j in 5:
 			if box.has_point((b[0] as Vector2).lerp(b[1], 0.2 + 0.2 * j)):
 				return true
