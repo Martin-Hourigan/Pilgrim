@@ -136,7 +136,7 @@ The hero is drawn as a skeleton (art/skeleton.rig.json) in place of the knight i
 ## SUMMONING, BURNING AND POISON LOOKS
 MY CALLS:
 - Summoning plays in real time (0.45 s), like the shield going up, so it shows even though the card costs only 2-3 steps.
-- Summoning sparks are deep primary reds (a80c0c, 6a0606, flare c81414). FIRE / POISON: the off hand comes up; motes spiral in to it, the flame forms and flares. Fire held licks with embers; poison held is a bubbling, dripping ball.
+- Summoning sparks: weapons and shield deep primary reds (a80c0c, 6a0606, flare c81414); FIRE orange, POISON green. FIRE / POISON: the off hand comes up; motes spiral in to it, the flame forms and flares. Fire held licks with embers; poison held is a bubbling, dripping ball.
 - Weapons (greatsword, spear): motes gather along the blade, which is lit white from hilt to tip and fades. Shield: motes gather to the off hand and flare.
 - Putting the flame on the blade: it runs from the off hand to the hilt and up to the tip. Fire on the blade burns with embers; poison lines the edge and drips.
 - Burning: flames flicker over the body, embers rise, it gives off light. Poisoned: bubbles rise and pop, drops fall.

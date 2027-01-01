@@ -561,11 +561,12 @@ func _summon_fx(u, b: Dictionary, r: Transform2D, o: Dictionary, p: Vector2) -> 
 			draw_rect(Rect2(a.lerp(e, fill).round() - Vector2(1, 1), Vector2(2, 2)), wc)
 		return
 	var hand := RigArt.point(u.rig, "off", r, o) + Vector2(0, 1)
+	var sp: Array = SPARK if what == "shield" else [c, c.darkened(0.35), c.lightened(0.4)]
 	for i in 10:
 		var ang := TAU * i / 10.0 + f * 5.0
 		var rad := 16.0 * pow(1.0 - f, 1.5) + 1.0
 		if f < 0.92:
-			draw_rect(Rect2((hand + Vector2(cos(ang), sin(ang) * 0.7) * rad).round(), Vector2(1, 1)), SPARK[i % 2])
+			draw_rect(Rect2((hand + Vector2(cos(ang), sin(ang) * 0.7) * rad).round(), Vector2(1, 1)), sp[i % 2])
 	if what == "fire" and f > 0.3 and f <= 0.5:
 		_flame_at(hand, c, roundf(1.0 + 4.0 * (f - 0.3)))
 	elif what == "poison" and f > 0.3 and f <= 0.5:
@@ -573,7 +574,7 @@ func _summon_fx(u, b: Dictionary, r: Transform2D, o: Dictionary, p: Vector2) -> 
 	if f > 0.75:
 		var k := (f - 0.75) / 0.25
 		for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, -1), Vector2(0, 1), Vector2(0.7, 0.7), Vector2(-0.7, -0.7), Vector2(0.7, -0.7), Vector2(-0.7, 0.7)]:
-			draw_rect(Rect2((hand + d * (2.0 + 6.0 * k)).round(), Vector2(1, 1)), SPARK[2])
+			draw_rect(Rect2((hand + d * (2.0 + 6.0 * k)).round(), Vector2(1, 1)), sp[2])
 
 
 ## The held flame put on the blade: it runs from the off hand to the hilt and up to the tip.
