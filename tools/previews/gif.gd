@@ -147,6 +147,19 @@ func _scene_run() -> void:
 	await run(4)
 
 
+## A soldier comes on: a dash back away from it, then one forward past it.
+func _scene_dash() -> void:
+	s.hero.pos = Vector2(48 * 8, 24 * 8)
+	s.hero.was = s.hero.pos
+	s.hero.face = 1
+	foe("soldier", 44)
+	await run(3)
+	s.dash(-1)
+	await run(10)
+	s.dash(1)
+	await run(10)
+
+
 ## A shield held up, a soldier's blows blocked, then lowered.
 func _scene_block() -> void:
 	s.hero.pos = Vector2(41 * 8, 24 * 8)

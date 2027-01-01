@@ -19,7 +19,7 @@ const HERO := {
 	"walk": 3.0, "jump": -8.3, "jump_x": 4.0, "jump_st": 10,  # jump_x: the most sideways a jump can go, px a step
 	"stamina": 100, "back": 4, "guard_back": 2,
 	"hurt": 3, "push": 5.0,
-	"roll": {"steps": 7, "px": 5.0, "safe": 4, "st": 25},
+	"dash": {"steps": 7, "px": [9.0, 8.0, 7.0, 5.0, 3.0, 2.0, 1.0], "safe": 4, "st": 25},
 	"flasks": 3, "heal": 0.6, "drink": 4,
 	"guard_cut": 0.5, "guard_st": 15,  # a blocked blow: this much of it still gets through, and this stamina
 }
@@ -558,15 +558,14 @@ func drop_down() -> bool:
 	return true
 
 
-func roll(dir: int) -> bool:
-	if not idle() or hero.st < HERO.roll.st:
+## A low slide along the ground, facing kept (away from the foe = a backdash).
+func dash(dir: int) -> bool:
+	if not idle() or hero.st < HERO.dash.st:
 		return false
-	if dir != 0:
-		hero.face = dir
-	hero.st -= HERO.roll.st
-	hero.cur = {"k": "roll", "s": 0, "n": HERO.roll.steps}
+	hero.st -= HERO.dash.st
+	hero.cur = {"k": "dash", "s": 0, "n": HERO.dash.steps, "dir": dir if dir != 0 else -hero.face}
 	guard = false
-	events.append({"what": "roll"})
+	events.append({"what": "dash"})
 	return true
 
 
@@ -715,8 +714,10 @@ func _act(u: Unit) -> void:
 				u.hp = minf(u.most, u.hp + u.most * HERO.heal)
 				events.append({"what": "healed"})
 				u.cur = {}
-		"roll":
-			_move_x(u, u.face * HERO.roll.px)
+		"dash":
+			var px: Array = HERO.dash.px
+			c["trail"] = (c.get("trail", []) as Array) + [u.pos]
+			_move_x(u, int(c.dir) * float(px[clampi(int(c.s) - 1, 0, px.size() - 1)]))
 			if c.s >= c.n:
 				u.cur = {}
 		"swing":
@@ -809,6 +810,13 @@ func gear_of(u: Unit) -> String:
 	return String(FOES[u.kind].weapon) if FOES.has(u.kind) else "sword"
 
 
+static func dash_reach() -> float:
+	var n := 0.0
+	for v in HERO.dash.px:
+		n += float(v)
+	return n
+
+
 static func lerp_pose(a: Dictionary, b: Dictionary, t: float) -> Dictionary:
 	if a.is_empty():
 		return b.duplicate()
@@ -864,7 +872,7 @@ func _fall(u: Unit) -> void:
 		events.append({"what": "land"})
 
 
-## Bodies don't pass through each other, except rolling through one that
+## Bodies don't pass through each other, except dashing through one that
 ## isn't solid.
 func _keep_apart() -> void:
 	if not hero.alive():
@@ -876,8 +884,8 @@ func _keep_apart() -> void:
 		var b: Rect2 = f.box()
 		if not a.intersects(b):
 			continue
-		var rolling := String(hero.cur.get("k", "")) == "roll"
-		if rolling and not FOES[f.kind].get("solid", false):
+		var dashing := String(hero.cur.get("k", "")) == "dash"
+		if dashing and not FOES[f.kind].get("solid", false):
 			continue
 		var push := (a.size.x + b.size.x) / 2.0 - absf(hero.pos.x - f.pos.x)
 		var dir := signf(hero.pos.x - f.pos.x)
@@ -1059,7 +1067,7 @@ func _struck(u: Unit, v: Unit, dmg: float, status := "") -> void:
 
 
 func _hurt_hero(u, dmg: float) -> void:
-	if String(hero.cur.get("k", "")) == "roll" and int(hero.cur.s) <= int(HERO.roll.safe):
+	if String(hero.cur.get("k", "")) == "dash" and int(hero.cur.s) <= int(HERO.dash.safe):
 		events.append({"what": "dodged"})
 		return
 	var ux: float = u.pos.x if u is Unit else float(u.x)
@@ -1141,7 +1149,7 @@ func _lasting() -> void:
 
 func _stamina() -> void:
 	var k := String(hero.cur.get("k", ""))
-	if k in ["swing", "roll", "cast"]:
+	if k in ["swing", "dash", "cast"]:
 		return
 	hero.st = minf(HERO.stamina, hero.st + (HERO.guard_back if guard else HERO.back))
 

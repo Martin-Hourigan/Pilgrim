@@ -120,3 +120,12 @@ starts an attack). JUMP always the same height; the aim sets how far sideways (u
 4 px a step, about 7 squares); aimed below him on a ledge = drop through. Jump key J.
 A/D still step. Eagle Lake font and Pack-hero's greens. Card pictures are placeholder
 blocks. Portrait: picture on top, the two columns under it.
+
+## DASH (replaces the roll)
+The roll looked bad side-on, so it's a low slide along the ground with afterimages, like a backdash.
+MY CALLS:
+- He keeps facing the way he faced; aiming behind him is the backdash, aiming ahead slides forward.
+- Same steps, stamina, safe steps and distance as the roll (35 px over 7 steps), but fast at the start and easing out (9,8,7,5,3,2,1 px a step).
+- Still passes through soldiers, not the knight.
+- Three afterimages in dark greens where he really was on the last steps.
+- Key stays R.

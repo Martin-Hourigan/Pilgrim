@@ -335,36 +335,38 @@ func _unit(u) -> void:
 		rot["shin_f"] = deg_to_rad(20.0) * k
 		rot["thigh_b"] = deg_to_rad(20.0) * k
 		rot["shin_b"] = deg_to_rad(14.0) * k
-	elif u.land > 0 and u.cur.get("k", "") != "roll":
+	elif u.land > 0 and u.cur.get("k", "") != "dash":
 		var d := 1.0 if u.land >= 2 else 0.5
 		rot["thigh_f"] = deg_to_rad(-55) * d
 		rot["shin_f"] = deg_to_rad(85) * d
 		rot["thigh_b"] = deg_to_rad(-25) * d
 		rot["shin_b"] = deg_to_rad(70) * d
-	if grounded and u.cur.get("k", "") != "roll":
+	if u.cur.get("k", "") == "dash":
+		# low slide: front leg reaching, back knee down, leaning in
+		rot["thigh_f"] = deg_to_rad(-50)
+		rot["shin_f"] = deg_to_rad(20)
+		rot["thigh_b"] = deg_to_rad(35)
+		rot["shin_b"] = deg_to_rad(75)
+		rot["torso"] = float(rot.get("torso", 0.0)) + 0.3
+	if grounded:
 		# the hip comes down until the lower foot is on the ground
 		p.y += roundf(_hip_drop(rot) * u.scale)
 	var c: Dictionary = u.cur
 	var r: Transform2D = sim.root(u, p, u.face)
-	if c.get("k", "") == "roll":
-		var k := float(c.s) / float(c.n)
-		r = Transform2D(0.0, p - Vector2(0, 8 * u.scale)) * Transform2D(k * TAU * u.face, Vector2.ZERO) \
-			* Transform2D(0.0, Vector2(u.face * u.scale, u.scale), 0.0, Vector2(0, 8 * u.scale))
-		rot["thigh_f"] = deg_to_rad(-80)
-		rot["shin_f"] = deg_to_rad(100)
-		rot["thigh_b"] = deg_to_rad(-70)
-		rot["shin_b"] = deg_to_rad(100)
-	elif c.get("k", "") == "drink":
-		rot["arm_b"] = deg_to_rad(-140)
-		rot["fore_b"] = deg_to_rad(-60)
-	if u.dead:
-		r = Transform2D(0.0, p) * Transform2D(-PI / 2 * u.face, Vector2.ZERO) * Transform2D(0.0, Vector2(u.face * u.scale, u.scale), 0.0, Vector2.ZERO)
-	if u.hurt > 0:
-		rot["torso"] = float(rot.get("torso", 0.0)) - 0.3
-	if u.hit_flash > 0:
-		o["all"] = Color("f4ecdc")
-	elif u.status.has("burn"):
-		o["recolor"] = {}
+	var ghosts := []
+	if c.get("k", "") == "dash":
+		# afterimages where he really was on the last steps
+		var tr: Array = c.get("trail", [])
+		var now: Vector2 = u.was.lerp(u.pos, t)
+		if int(c.s) < int(c.n):
+			for i in mini(3, tr.size()):
+				var d: Vector2 = (tr[tr.size() - 1 - i] as Vector2) - now
+				if absf(d.x) >= 2.0:
+					ghosts.append([Transform2D(0.0, Vector2(roundf(d.x), 0)) * r, GHOST[i]])
+	for g in ghosts:
+		var go := o.duplicate()
+		go["all"] = g[1]
+		RigArt.draw(self, u.rig, g[0], go)
 	RigArt.draw(self, u.rig, r, o)
 	# what's held in the off hand, or on the blade
 	if u == sim.hero and (sim.flame != "" or sim.coat != ""):
@@ -382,6 +384,7 @@ func _unit(u) -> void:
 			draw_rect(Rect2((p + Vector2(2, -u.h * u.scale * 0.6)).round(), Vector2(1, 1)), col)
 
 
+const GHOST := [Color("46562f"), Color("2e3a1f"), Color("1d2414")]
 const RUN_STRIDE := 6.0  # steps for one leg to come through when running
 
 

@@ -5,12 +5,12 @@ extends Node
 ## shaders/light.gdshader, between two columns (as Pack-hero): the left one
 ## the bars and the commands, the right one the cards.
 ##
-## Commands (Pack-hero's way): pick one (MOVE, JUMP, ROLL, ATTACK, THROW, or
+## Commands (Pack-hero's way): pick one (MOVE, JUMP, DASH, ATTACK, THROW, or
 ## an aimed card) and it's the tool; the picture shows what it would do
 ## where you point, and doing it there does it. On the phone a tap aims and
 ## a second tap on the same spot does it; with the mouse, a click. The tool
 ## stays picked. GUARD, FLASK, WAIT, BLADE, REST and the other cards just
-## happen. Keys: W MOVE, J JUMP, R ROLL, E ATTACK, V THROW, F GUARD, T FLASK,
+## happen. Keys: W MOVE, J JUMP, R DASH, E ATTACK, V THROW, F GUARD, T FLASK,
 ## Space WAIT, B BLADE, Z REST, 1-5 cards, A/D (arrows) a step each way,
 ## S drop through a ledge, Esc settings.
 
@@ -53,7 +53,7 @@ var screen: TextureRect
 var acc := 0.0
 var wanted := Callable()
 var wanted_t := 0.0
-var tool := "move"  # the picked command: move, jump, roll, attack, throw, card
+var tool := "move"  # the picked command: move, jump, dash, attack, throw, card
 var picked := -1  # the aimed card, when tool is "card"
 var aim := Vector2.INF  # (phone) where the first tap aimed, in the world
 var hover := Vector2.INF  # (mouse) where it points, in the world
@@ -346,9 +346,9 @@ func _do(w: Vector2) -> void:
 			wanted = Callable()
 		"jump":
 			want(func() -> bool: return sim.jump(w))
-		"roll":
+		"dash":
 			var d := int(signf(w.x - sim.hero.pos.x))
-			want(func() -> bool: return sim.roll(d))
+			want(func() -> bool: return sim.dash(d))
 		"attack":
 			want(func() -> bool: return sim.attack(w))
 		"throw":
@@ -384,9 +384,9 @@ func _update_preview() -> void:
 			view.preview = {"kind": "path", "pts": pts, "ok": ok or sim.hold != 0}
 		"jump":
 			view.preview = {"kind": "path", "pts": sim.jump_path(at), "ok": ok and sim.hero.st >= Shadow.HERO.jump_st}
-		"roll":
+		"dash":
 			var d := signf(at.x - sim.hero.pos.x)
-			view.preview = {"kind": "mark", "pts": [sim.hero.pos + Vector2(d * Shadow.HERO.roll.px * Shadow.HERO.roll.steps, 0)], "ok": ok and sim.hero.st >= Shadow.HERO.roll.st}
+			view.preview = {"kind": "mark", "pts": [sim.hero.pos + Vector2(d * Shadow.dash_reach(), 0)], "ok": ok and sim.hero.st >= Shadow.HERO.dash.st}
 		"attack":
 			view.preview = {"kind": "strike", "pts": sim.attack_path(at), "ok": ok}
 		"throw":
@@ -448,7 +448,7 @@ func _key(e: InputEventKey) -> void:
 		KEY_J:
 			_pick("jump")
 		KEY_R:
-			_pick("roll")
+			_pick("dash")
 		KEY_E:
 			_pick("attack")
 		KEY_V:
@@ -485,7 +485,7 @@ func commands() -> Array:
 	var out := [
 		["move", "W", "Move", "", tool == "move", func(): _pick("move")],
 		["jump", "J", "Jump", "", tool == "jump", func(): _pick("jump")],
-		["roll", "R", "Roll", "", tool == "roll", func(): _pick("roll")],
+		["dash", "R", "Dash", "", tool == "dash", func(): _pick("dash")],
 		["attack", "E", "Attack", String(spec.name).capitalize(), tool == "attack", func(): _pick("attack")],
 		["guard", "F", "Guard", "", sim.guard, sim.toggle_guard],
 		["flask", "T", "Flask", "", false, func(): want(sim.drink)],

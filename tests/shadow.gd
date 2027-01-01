@@ -112,9 +112,9 @@ func _moves() -> void:
 	check(s.hero.pos.y > l.y + 20, "through the ledge", str(s.hero.pos))
 	var st: float = s.hero.st
 	x = s.hero.pos.x
-	check(s.roll(-1), "rolls")
-	steps(s, Shadow.HERO.roll.steps)
-	check(s.hero.pos.x < x - 20 and s.hero.st < st, "rolled left, stamina spent", str(s.hero.pos.x - x))
+	check(s.dash(-1), "dashes")
+	steps(s, Shadow.HERO.dash.steps)
+	check(s.hero.pos.x < x - 20 and s.hero.st < st, "dashed left, stamina spent", str(s.hero.pos.x - x))
 
 
 func _swings() -> void:
@@ -170,7 +170,7 @@ func _foes() -> void:
 			got = true
 			break
 	check(f.aware and got, "a soldier sees him, comes and cuts him")
-	# rolling through a soldier's swing
+	# dashing through a soldier's swing
 	var r := game([["soldier", 16.0]])
 	var g = r.foes[0]
 	g.aware = true
@@ -178,15 +178,15 @@ func _foes() -> void:
 	check(g.cur.get("k", "") == "swing", "it winds up")
 	while int(g.cur.s) < int(g.cur.wind) - 1:
 		r.step()
-	r.roll(1)
+	r.dash(1)
 	steps(r, 4)
-	check(r.hero.hp == r.hero.most, "rolled through the swing: unhurt")
+	check(r.hero.hp == r.hero.most, "dashed through the swing: unhurt")
 	check(r.hero.pos.x > g.pos.x, "and out the other side")
-	# the knight can't be rolled through
+	# the knight can't be dashed through
 	var k := game([["boss", 30.0]])
 	k.foes[0].aware = false
 	k.foes[0].cur = {"k": "wait", "s": 0, "n": 99}
-	k.roll(1)
+	k.dash(1)
 	steps(k, 8)
 	check(k.hero.pos.x < k.foes[0].pos.x, "the knight blocks the way")
 	# the archer
