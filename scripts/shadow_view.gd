@@ -384,7 +384,7 @@ func _unit(u) -> void:
 			draw_rect(Rect2((p + Vector2(2, -u.h * u.scale * 0.6)).round(), Vector2(1, 1)), col)
 
 
-const GHOST := [Color("46562f"), Color("2e3a1f"), Color("1d2414")]
+const GHOST := [Color("8a2a1e"), Color("5a1c15"), Color("36110d")]
 const RUN_STRIDE := 6.0  # steps for one leg to come through when running
 
 

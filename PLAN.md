@@ -127,5 +127,5 @@ MY CALLS:
 - He keeps facing the way he faced; aiming behind him is the backdash, aiming ahead slides forward.
 - Same steps, stamina, safe steps and distance as the roll (35 px over 7 steps), but fast at the start and easing out (9,8,7,5,3,2,1 px a step).
 - Still passes through soldiers, not the knight.
-- Three afterimages in dark greens where he really was on the last steps.
+- Three afterimages in dark reds (was greens; red for now, may change) where he really was on the last steps.
 - Key stays R.
