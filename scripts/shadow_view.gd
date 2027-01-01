@@ -553,7 +553,7 @@ func _summon_fx(u, b: Dictionary, r: Transform2D, o: Dictionary, p: Vector2) -> 
 			var tgt := a.lerp(e, i / 9.0)
 			var off := Vector2(cos(i * 2.4), sin(i * 2.4)) * 14.0 * pow(1.0 - f, 1.5)
 			if f < 0.9:
-				draw_rect(Rect2((tgt + off).round(), Vector2(1, 1)), c)
+				draw_rect(Rect2((tgt + off).round(), Vector2(1, 1)), SPARK[i % 2])
 		var fill := clampf((f - 0.2) * 1.6, 0.0, 1.0)
 		if fill > 0.0:
 			var wc := Color(1.0, 0.97, 0.85, 1.0 if f < 0.75 else (1.0 - f) / 0.25)
@@ -565,7 +565,7 @@ func _summon_fx(u, b: Dictionary, r: Transform2D, o: Dictionary, p: Vector2) -> 
 		var ang := TAU * i / 10.0 + f * 5.0
 		var rad := 16.0 * pow(1.0 - f, 1.5) + 1.0
 		if f < 0.92:
-			draw_rect(Rect2((hand + Vector2(cos(ang), sin(ang) * 0.7) * rad).round(), Vector2(1, 1)), c if i % 2 == 0 else c.lightened(0.4))
+			draw_rect(Rect2((hand + Vector2(cos(ang), sin(ang) * 0.7) * rad).round(), Vector2(1, 1)), SPARK[i % 2])
 	if what == "fire" and f > 0.3 and f <= 0.5:
 		_flame_at(hand, c, roundf(1.0 + 4.0 * (f - 0.3)))
 	elif what == "poison" and f > 0.3 and f <= 0.5:
@@ -573,7 +573,7 @@ func _summon_fx(u, b: Dictionary, r: Transform2D, o: Dictionary, p: Vector2) -> 
 	if f > 0.75:
 		var k := (f - 0.75) / 0.25
 		for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, -1), Vector2(0, 1), Vector2(0.7, 0.7), Vector2(-0.7, -0.7), Vector2(0.7, -0.7), Vector2(-0.7, 0.7)]:
-			draw_rect(Rect2((hand + d * (2.0 + 6.0 * k)).round(), Vector2(1, 1)), c.lightened(0.5))
+			draw_rect(Rect2((hand + d * (2.0 + 6.0 * k)).round(), Vector2(1, 1)), SPARK[2])
 
 
 ## The held flame put on the blade: it runs from the off hand to the hilt and up to the tip.
@@ -592,6 +592,7 @@ func _coat_fx(u, b: Dictionary, r: Transform2D, o: Dictionary, p: Vector2) -> vo
 		_poison_ball(q, 1.0)
 
 
+const SPARK := [Color("c23a26"), Color("8a2a1e"), Color("e05a3a")]  # summoning sparks, the dash's reds
 const GHOST := [Color("8a2a1e"), Color("5a1c15"), Color("36110d")]
 ## Legs through a swing: the front foot steps forward over the strike, the
 ## stance is held, then the back foot comes up over the last of the recovery.
