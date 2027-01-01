@@ -32,7 +32,7 @@ func pic() -> void:
 	await RenderingServer.frame_post_draw
 	var img: Image = root.get_texture().get_image()
 	if cut:
-		var k: float = g.screen.size.x / 384.0
+		var k: float = g.screen.size.x / float(g.view.w)
 		var p: Vector2 = g.screen.position + (g.view.drawn_at(s.hero) - g.view.cam) * k - Vector2(0, LIFT)
 		var r := Rect2i(Vector2i((p - CROP / 2.0).round()), Vector2i(CROP))
 		r.position = r.position.clamp(Vector2i.ZERO, img.get_size() - r.size)
@@ -166,3 +166,40 @@ func _scene_block() -> void:
 	s.toggle_guard()
 	for i in 6:
 		await pic()
+
+
+## The whole screen: JUMP aimed (its arc) and done, ATTACK aimed and done,
+## MOVE aimed and walked.
+func _scene_ui() -> void:
+	cut = false
+	g.ui.visible = true
+	g.told_t = 0.0
+	s.hero.pos = Vector2(26 * 8, 24 * 8)
+	s.hero.was = s.hero.pos
+	s.foes.clear()
+	g._pick("jump")
+	for x in [8, 20, 32, 44]:
+		g.aim = s.hero.pos + Vector2(x, -20)
+		for i in 3:
+			await pic()
+	var at: Vector2 = g.aim
+	g._do(at)
+	g.aim = Vector2.INF
+	await run(14)
+	g._pick("attack")
+	for y in [-30, -14, 0]:
+		g.aim = s.hero.pos + Vector2(30, y)
+		for i in 3:
+			await pic()
+	s.attack(g.aim)
+	g.aim = Vector2.INF
+	await run(12)
+	g._pick("move")
+	g.aim = s.hero.pos + Vector2(36, 0)
+	for i in 4:
+		await pic()
+	g.aim = Vector2.INF
+	s.hold = 1
+	await run(12)
+	s.hold = 0
+	await run(3)

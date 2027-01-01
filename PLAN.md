@@ -103,3 +103,20 @@ time, since GUARD costs no steps), turned toward the blow (drawn wider), the swo
 back behind it, legs braced, a slight lean in. A blocked blow knocks the shield back for
 2 steps. Lowering is the same in reverse. GUARD without a shield (sword upright) now also
 moves in real time instead of waiting for the next step.
+
+## PACK-HERO CONTROLS AND SCREEN (2027-01-01)
+DECIDED (Martin): feel like turn-based tactics, not an action platformer; copy Pack-hero's
+controls/UI; left and right columns; JUMP is a command aimed at a direction, the angle
+set at the start, no steering in the air.
+BUILT: left column = health/stamina bars, commands with key letters (W Move, J Jump,
+R Roll, E Attack, F Guard, T Flask, Spc Wait; V Throw / B Blade with a flame, Z Rest by
+the fire), settings cog. Right column = the hand, a strip a card, the picked (else last)
+one opened with its picture and steps; deck count. Picture in the middle, 216 px tall at
+a whole-pixel scale, as wide as the room between the columns. Pick a command, the
+picture previews it where you point (green; grey if it can't be done now), phone: tap
+to aim, tap the same spot to do it; mouse: click. The tool stays picked.
+MY CALLS: MOVE = walk to the tapped x (stops if blocked or an enemy that's seen him
+starts an attack). JUMP always the same height; the aim sets how far sideways (up to
+4 px a step, about 7 squares); aimed below him on a ledge = drop through. Jump key J.
+A/D still step. Eagle Lake font and Pack-hero's greens. Card pictures are placeholder
+blocks. Portrait: picture on top, the two columns under it.

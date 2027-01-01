@@ -88,11 +88,13 @@ func _moves() -> void:
 	check(up <= 15, "in the air about 13 steps", str(up))
 	# onto the step up (3 squares high), from beside it
 	s.hero.pos = Vector2(33 * 8 - 6, y)
-	s.hold = 1
-	s.jump()
-	steps(s, 9)
+	var path: Array = s.jump_path(Vector2(36 * 8, y - 24))
+	check(absf((path[-1] as Vector2).y - 21 * 8) < 0.5, "the jump's path ends on the step", str(path[-1]))
+	s.jump(Vector2(36 * 8, y - 24))
+	s.hold = -1  # (no steering in the air)
+	steps(s, 8)
 	s.hold = 0
-	steps(s, 25)
+	steps(s, 20)
 	check(is_equal_approx(s.hero.pos.y, 21 * 8), "jumped up onto the step", str(s.hero.pos))
 	# a ledge: land on it from below, then drop through
 	var l := Vector2(66 * 8, 19 * 8)
@@ -258,24 +260,22 @@ func _screen() -> void:
 	await frames(3)
 	check(g.mode == "game" and g.sim != null, "PLAY")
 	var x: float = g.sim.hero.pos.x
+	var f: Array = g.fit()
 	var t := InputEventScreenTouch.new()
-	t.position = g.pad_rect("right").get_center()
+	t.position = f[0] + (g.sim.hero.pos + Vector2(30, -4) - g.view.cam) * float(f[1])
 	t.pressed = true
 	t.index = 0
 	g._unhandled_input(t)
-	for i in 30:
-		await process_frame
-	t.pressed = false
-	g._unhandled_input(t)
-	await frames(3)
-	check(g.sim.hero.pos.x > x + 3.0, "holding the right button walks", str(g.sim.hero.pos.x - x))
+	await create_timer(1.0).timeout
+	check(g.sim.hero.pos.x > x + 20.0, "MOVE: a click on the picture walks him there", str(g.sim.hero.pos.x - x))
+	g._pick("attack")
 	var a := InputEventScreenTouch.new()
-	a.position = g.vs() / 2.0 + Vector2(60, 0)
+	a.position = f[0] + (g.sim.hero.pos + Vector2(30, -12) - g.view.cam) * float(f[1])
 	a.pressed = true
 	a.index = 1
 	g._unhandled_input(a)
 	await frames(1)
-	check(g.sim.hero.cur.get("k", "") == "swing", "a tap on the picture attacks")
+	check(g.sim.hero.cur.get("k", "") == "swing", "ATTACK picked: a click attacks")
 	g.settings = true
 	await frames(2)
 	g.quit_game()

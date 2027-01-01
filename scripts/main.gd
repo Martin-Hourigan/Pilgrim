@@ -1,12 +1,18 @@
 extends Node
 ## SHADOW: the menu, the game, settings, and the phone update. mode: "menu",
-## "game". The game is drawn at 384x216 in a SubViewport (shadow_view.gd)
-## and shown scaled up through shaders/light.gdshader; the buttons, cards
-## and bars are drawn over it at the screen's own size.
+## "game". The game is drawn 216 px tall (as wide as there's room for) in a
+## SubViewport (shadow_view.gd), scaled up by whole pixels through
+## shaders/light.gdshader, between two columns (as Pack-hero): the left one
+## the bars and the commands, the right one the cards.
 ##
-## Keys: A/D walk, W or Space jump, S drop through a ledge, Shift roll, F
-## guard, R flask, Q wait, B flame on the blade, E rest, 1-5 cards, Esc
-## settings; click (or tap) the picture to attack toward that point.
+## Commands (Pack-hero's way): pick one (MOVE, JUMP, ROLL, ATTACK, THROW, or
+## an aimed card) and it's the tool; the picture shows what it would do
+## where you point, and doing it there does it. On the phone a tap aims and
+## a second tap on the same spot does it; with the mouse, a click. The tool
+## stays picked. GUARD, FLASK, WAIT, BLADE, REST and the other cards just
+## happen. Keys: W MOVE, J JUMP, R ROLL, E ATTACK, V THROW, F GUARD, T FLASK,
+## Space WAIT, B BLADE, Z REST, 1-5 cards, A/D (arrows) a step each way,
+## S drop through a ledge, Esc settings.
 
 const Update = preload("res://scripts/update.gd")
 const Updater = preload("res://scripts/updater.gd")
@@ -18,12 +24,17 @@ const TITLE := "SHADOW"
 const STEP_T := 0.07  # s a step takes on screen
 const WANT_T := 0.6  # s a press is kept, if he's busy, to happen once he can
 
-const INK := Color("f1ead9")
-const DIM := Color("a39c98")
-const GOLD := Color("ffc766")
-const RED := Color("c0392b")
-const PANEL := Color(0.07, 0.065, 0.1, 0.85)
-const EDGE := Color("6a5f66")
+# Pack-hero's colours
+const INK := Color("e8e2d0")
+const DIM := Color("6a655c")
+const GOLD := Color("9fc862")  # picked, lit (Pack-hero's green)
+const RED := Color("d9784a")
+const PANEL := Color("000000")
+const EDGE := Color("222a18")
+const FRAME := Color("46562f")
+const CARD := Color("1a2114")
+const CARD_PIC := Color("12170d")
+const SAME_TAP := 10.0  # world px: a second tap this near the aim does it
 
 var mode := "menu"
 var orient := "landscape"
@@ -42,8 +53,11 @@ var screen: TextureRect
 var acc := 0.0
 var wanted := Callable()
 var wanted_t := 0.0
-var picked := -1  # the aimed card picked, waiting for a point
-var fingers := {}  # touch index -> -1 / 1 (holding walk)
+var tool := "move"  # the picked command: move, jump, roll, attack, throw, card
+var picked := -1  # the aimed card, when tool is "card"
+var aim := Vector2.INF  # (phone) where the first tap aimed, in the world
+var hover := Vector2.INF  # (mouse) where it points, in the world
+var walk_to := INF  # MOVE: the x he's walking to
 var keys_hold := 0
 var was_h := 0  # the walk held last frame
 var owed := 0  # a walk press that hasn't had its step yet: -1 / 1
@@ -85,7 +99,7 @@ func _ready() -> void:
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(ui)
 	ui.draw.connect(_paint)
-	font = ThemeDB.fallback_font
+	font = load("res://fonts/EagleLake-Regular.ttf")
 	updater = Updater.new()
 	add_child(updater)
 	if "--play" in OS.get_cmdline_args():
@@ -127,8 +141,10 @@ func play() -> void:
 	view.bits.clear()
 	screen.visible = true
 	acc = 0.0
+	tool = "move"
 	picked = -1
-	fingers.clear()
+	aim = Vector2.INF
+	walk_to = INF
 	slain_boss = sim.boss_slain
 	_see()
 
@@ -141,11 +157,38 @@ func quit_game() -> void:
 	view.sim = null
 
 
-## Where the game's picture sits on the screen: [corner, scale].
+func landscape() -> bool:
+	return vs().x >= vs().y
+
+
+## The columns: [left, right] (in portrait: under the picture, side by side).
+func columns() -> Array:
+	var s := safe()
+	if landscape():
+		var cw := u(128)
+		return [Rect2(s.position, Vector2(cw, s.size.y)), Rect2(Vector2(s.end.x - cw, s.position.y), Vector2(cw, s.size.y))]
+	var top := s.position.y + s.size.y * 0.45
+	var w := (s.size.x - u(6)) / 2.0
+	return [Rect2(Vector2(s.position.x, top), Vector2(w, s.end.y - top)), Rect2(Vector2(s.position.x + w + u(6), top), Vector2(w, s.end.y - top))]
+
+
+## Where the picture sits: [corner, scale (whole pixels), px across].
 func fit() -> Array:
-	var k := minf(vs().x / ShadowView.W, vs().y / ShadowView.H)
-	var size := Vector2(ShadowView.W, ShadowView.H) * k
-	return [(vs() - size) / 2.0, k]
+	var s := safe()
+	var room: Rect2
+	if landscape():
+		var c := columns()
+		var full := safe().grow(u(8))  # (the picture can go right to the top and bottom)
+		room = Rect2(Vector2(c[0].end.x + u(6), full.position.y), Vector2(c[1].position.x - c[0].end.x - u(12), full.size.y))
+	else:
+		room = Rect2(s.position, Vector2(s.size.x, s.size.y * 0.45 - u(6)))
+	var k := maxi(1, floori(room.size.y / ShadowView.H))
+	var w := clampi(floori(room.size.x / k), 120, 480)
+	while w * k > room.size.x and k > 1:
+		k -= 1
+		w = clampi(floori(room.size.x / k), 120, 480)
+	var size := Vector2(w, ShadowView.H) * k
+	return [(room.position + (room.size - size) / 2.0).round(), k, w]
 
 
 ## A point on the screen, in the world.
@@ -154,10 +197,16 @@ func to_world(p: Vector2) -> Vector2:
 	return (p - f[0]) / float(f[1]) + view.cam
 
 
+func on_view(p: Vector2) -> bool:
+	var f := fit()
+	return Rect2(f[0], Vector2(f[2], ShadowView.H) * float(f[1])).has_point(p)
+
+
 ## Something he's asked to do: now if he can, else kept a moment.
 func want(f: Callable) -> void:
 	if sim == null or not sim.hero.alive():
 		return
+	walk_to = INF
 	if not f.call():
 		wanted = f
 		wanted_t = WANT_T
@@ -169,13 +218,21 @@ func _process(dt: float) -> void:
 	if mode != "game" or sim == null:
 		return
 	var f := fit()
+	if port.size.x != int(f[2]):
+		port.size = Vector2i(int(f[2]), ShadowView.H)
+		view.w = int(f[2])
 	screen.position = f[0]
-	screen.size = Vector2(ShadowView.W, ShadowView.H) * float(f[1])
+	screen.size = Vector2(f[2], ShadowView.H) * float(f[1])
 	if settings:
 		return
 	var h := keys_hold
-	for k in fingers:
-		h = fingers[k]
+	if h != 0:
+		walk_to = INF
+	elif walk_to != INF:
+		var dx: float = walk_to - sim.hero.pos.x
+		h = 0 if absf(dx) < Shadow.HERO.walk * 0.5 else int(signf(dx))
+		if h == 0:
+			walk_to = INF
 	if h != 0 and h != was_h:
 		owed = h  # a fresh press always gets one step, however short
 		if not sim.busy():
@@ -195,9 +252,13 @@ func _process(dt: float) -> void:
 		while acc >= STEP_T:
 			acc -= STEP_T
 			var walked: bool = sim.idle() or sim.hero.air
+			var x0: float = sim.hero.pos.x
 			sim.step()
 			if walked:
 				owed = 0
+			if walk_to != INF and (absf(sim.hero.pos.x - x0) < 0.5 or _foe_starts()):
+				walk_to = INF  # blocked, or something's coming: stop and choose again
+				sim.hold = 0
 			_see()
 			if not sim.busy():
 				acc = 0.0
@@ -207,6 +268,7 @@ func _process(dt: float) -> void:
 		view.t = 1.0
 	if not sim.hero.alive():
 		died_t += dt
+	_update_preview()
 	var mat: ShaderMaterial = screen.material
 	var ls: Array = view.lights()
 	var packed: Array = []
@@ -217,6 +279,15 @@ func _process(dt: float) -> void:
 	mat.set_shader_parameter("lights", packed)
 	mat.set_shader_parameter("count", ls.size())
 	mat.set_shader_parameter("cam", view.cam)
+	mat.set_shader_parameter("view_px", Vector2(f[2], ShadowView.H))
+
+
+## An enemy that's seen him just started an attack (a walk stops for it).
+func _foe_starts() -> bool:
+	for fo in sim.foes:
+		if fo.alive() and fo.aware and String(fo.cur.get("k", "")) in ["swing", "draw"] and int(fo.cur.s) <= 1:
+			return true
+	return false
 
 
 func _see() -> void:
@@ -225,14 +296,15 @@ func _see() -> void:
 		match e.what:
 			"died":
 				died_t = 0.0
+				walk_to = INF
 			"boss slain":
-				told = "BOSS SLAIN"
+				told = "Boss Slain"
 				told_t = 3.0
 			"door":
-				told = "THE KNIGHT"
+				told = "The Knight"
 				told_t = 2.0
 			"rest":
-				told = "RESTED"
+				told = "Rested"
 				told_t = 1.2
 	sim.events.clear()
 
@@ -241,36 +313,91 @@ func _rest() -> void:
 	if sim and (sim.near_rest() or not sim.hero.alive()):
 		sim.rest()
 		_see()
-		picked = -1
+		_pick("move")
 
 
-## A press on the picture: the picked card, the held flame, or ATTACK, toward
-## that point.
-func _aim_at(p: Vector2) -> void:
-	if not sim.hero.alive():
-		if died_t > 1.0:
-			_rest()
-		return
-	var w := to_world(p)
-	if picked >= 0 and picked < sim.hand.size():
-		var i := picked
-		picked = -1
-		want(func() -> bool: return sim.use_aimed(i, w))
-	elif sim.flame != "":
-		var k: String = sim.flame
-		want(func() -> bool: return sim.loose(k, w))
-	else:
-		want(func() -> bool: return sim.attack(w))
+# ── Commands ─────────────────────────────────────────────────────────────────
+
+## Picks a command to aim (a card: picked = its place in the hand).
+func _pick(t: String, i := -1) -> void:
+	if tool == t and picked == i and t == "card":
+		t = "move"  # (the picked card again: put it back)
+		i = -1
+	tool = t
+	picked = i
+	aim = Vector2.INF
 
 
 func _card(i: int) -> void:
 	if i >= sim.hand.size():
 		return
 	if Shadow.CARDS[sim.hand[i]].get("aim", false):
-		picked = -1 if picked == i else i
+		_pick("card", i)
 	else:
-		picked = -1
 		want(func() -> bool: return sim.play(i))
+
+
+## Does the picked command toward world point w.
+func _do(w: Vector2) -> void:
+	aim = Vector2.INF
+	match tool:
+		"move":
+			walk_to = clampf(w.x, 0.0, sim.cols * Shadow.T)
+			wanted = Callable()
+		"jump":
+			want(func() -> bool: return sim.jump(w))
+		"roll":
+			var d := int(signf(w.x - sim.hero.pos.x))
+			want(func() -> bool: return sim.roll(d))
+		"attack":
+			want(func() -> bool: return sim.attack(w))
+		"throw":
+			if sim.flame == "":
+				_pick("move")
+				return
+			var k: String = sim.flame
+			want(func() -> bool: return sim.loose(k, w))
+		"card":
+			if picked < 0 or picked >= sim.hand.size():
+				_pick("move")
+				return
+			var i := picked
+			want(func() -> bool: return sim.use_aimed(i, w))
+			_pick("move")
+
+
+## The preview of the picked command, at the mouse (or the phone's aim).
+func _update_preview() -> void:
+	var at := aim if aim != Vector2.INF else hover
+	view.preview = {}
+	if at == Vector2.INF or not sim.hero.alive() or settings:
+		return
+	var ok: bool = sim.idle()
+	match tool:
+		"move":
+			var x := clampf(at.x, 0.0, sim.cols * Shadow.T)
+			var pts: Array = []
+			var from: float = sim.hero.pos.x
+			var n := int(absf(x - from) / 4.0)
+			for j in n + 1:
+				pts.append(Vector2(lerpf(from, x, float(j) / maxf(1.0, n)), sim.hero.pos.y))
+			view.preview = {"kind": "path", "pts": pts, "ok": ok or sim.hold != 0}
+		"jump":
+			view.preview = {"kind": "path", "pts": sim.jump_path(at), "ok": ok and sim.hero.st >= Shadow.HERO.jump_st}
+		"roll":
+			var d := signf(at.x - sim.hero.pos.x)
+			view.preview = {"kind": "mark", "pts": [sim.hero.pos + Vector2(d * Shadow.HERO.roll.px * Shadow.HERO.roll.steps, 0)], "ok": ok and sim.hero.st >= Shadow.HERO.roll.st}
+		"attack":
+			view.preview = {"kind": "strike", "pts": sim.attack_path(at), "ok": ok}
+		"throw":
+			view.preview = {"kind": "shot", "pts": [sim.shoulder(sim.hero), at], "ok": ok}
+		"card":
+			if picked >= 0 and picked < sim.hand.size():
+				var id: String = sim.hand[picked]
+				if id == "heavy":
+					view.preview = {"kind": "strike", "pts": sim.attack_path(at, true), "ok": ok}
+				else:
+					view.preview = {"kind": "shot", "pts": [sim.shoulder(sim.hero), at], "ok": ok}
 
 
 # ── What's pressed ───────────────────────────────────────────────────────────
@@ -279,27 +406,26 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey:
 		_key(e)
 		return
-	if e is InputEventScreenDrag and mode == "game":
-		if fingers.has(e.index):
-			var d := _pad_dir(e.position)
-			if d != 0:
-				fingers[e.index] = d
+	if e is InputEventMouseMotion and mode == "game" and sim != null:
+		hover = to_world(e.position) if on_view(e.position) and not OS.has_feature("mobile") else Vector2.INF
 		return
-	if not e is InputEventScreenTouch:
-		return
-	if not e.pressed:
-		fingers.erase(e.index)
+	if not e is InputEventScreenTouch or not e.pressed:
 		return
 	for i in range(buttons.size() - 1, -1, -1):
 		if (buttons[i][0] as Rect2).has_point(e.position):
 			(buttons[i][1] as Callable).call()
 			return
-	if mode == "game" and not settings:
-		var d := _pad_dir(e.position)
-		if d != 0:
-			fingers[e.index] = d
-			return
-		_aim_at(e.position)
+	if mode != "game" or settings or sim == null or not on_view(e.position):
+		return
+	if not sim.hero.alive():
+		if died_t > 1.0:
+			_rest()
+		return
+	var w := to_world(e.position)
+	if not OS.has_feature("mobile") or (aim != Vector2.INF and aim.distance_to(w) <= SAME_TAP):
+		_do(w)
+	else:
+		aim = w  # first tap: see it, tap again to do it
 
 
 func _key(e: InputEventKey) -> void:
@@ -317,21 +443,28 @@ func _key(e: InputEventKey) -> void:
 	if mode != "game" or settings or sim == null:
 		return
 	match e.keycode:
-		KEY_W, KEY_UP, KEY_SPACE:
-			want(sim.jump)
+		KEY_W:
+			_pick("move")
+		KEY_J:
+			_pick("jump")
+		KEY_R:
+			_pick("roll")
+		KEY_E:
+			_pick("attack")
+		KEY_V:
+			if sim.flame != "":
+				_pick("throw")
 		KEY_S, KEY_DOWN:
 			want(sim.drop_down)
-		KEY_SHIFT:
-			want(func() -> bool: return sim.roll(sim.hold))
 		KEY_F:
 			sim.toggle_guard()
-		KEY_R:
+		KEY_T:
 			want(sim.drink)
-		KEY_Q:
+		KEY_SPACE:
 			want(sim.wait)
 		KEY_B:
 			want(sim.coat_blade)
-		KEY_E:
+		KEY_Z:
 			_rest()
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
 			_card(e.keycode - KEY_1)
@@ -344,59 +477,51 @@ func _notification(what: int) -> void:
 		settings = true
 
 
-# ── The controls' places ─────────────────────────────────────────────────────
+# ── The columns ──────────────────────────────────────────────────────────────
 
-const PAD := ["left", "right", "jump", "drop"]
-
-
-## Walk, jump and drop, bottom left.
-func pad_rect(what: String) -> Rect2:
-	var s := safe()
-	var b := u(52)
-	var g := u(5)
-	var o := Vector2(s.position.x, s.end.y - b)
-	match what:
-		"left":
-			return Rect2(o, Vector2(b, b))
-		"drop":
-			return Rect2(o + Vector2(b + g, b * 0.45), Vector2(b, b * 0.55))
-		"right":
-			return Rect2(o + Vector2(2 * (b + g), 0), Vector2(b, b))
-		"jump":
-			return Rect2(o + Vector2(b + g, -b * 0.7), Vector2(b, b * 1.1))
-	return Rect2()
-
-
-func _pad_dir(p: Vector2) -> int:
-	var l := pad_rect("left").grow(u(6))
-	var r := pad_rect("right").grow(u(6))
-	if l.has_point(p):
-		return -1
-	if r.has_point(p):
-		return 1
-	return 0
+## The left column's commands: [id, key, name, second line, picked/lit, does].
+func commands() -> Array:
+	var spec: Dictionary = sim.weapon_spec()
+	var out := [
+		["move", "W", "Move", "", tool == "move", func(): _pick("move")],
+		["jump", "J", "Jump", "", tool == "jump", func(): _pick("jump")],
+		["roll", "R", "Roll", "", tool == "roll", func(): _pick("roll")],
+		["attack", "E", "Attack", String(spec.name).capitalize(), tool == "attack", func(): _pick("attack")],
+		["guard", "F", "Guard", "", sim.guard, sim.toggle_guard],
+		["flask", "T", "Flask", "", false, func(): want(sim.drink)],
+		["wait", "Spc", "Wait", "", false, func(): want(sim.wait)],
+	]
+	if sim.flame != "":
+		out.append(["throw", "V", "Throw", sim.flame.capitalize(), tool == "throw", func(): _pick("throw")])
+		out.append(["blade", "B", "Blade", sim.flame.capitalize(), false, func(): want(sim.coat_blade)])
+	if sim.near_rest():
+		out.append(["rest", "Z", "Rest", "", false, _rest])
+	return out
 
 
-const ACTS := [["attack", "ATTACK"], ["roll", "ROLL"], ["guard", "GUARD"], ["flask", "FLASK"], ["wait", "WAIT"], ["extra", ""]]
-
-
-## The action buttons, bottom right, two across.
-func act_rect(i: int) -> Rect2:
-	var s := safe()
-	var bw := u(70)
-	var bh := u(34)
-	var g := u(5)
-	var col := i % 2
-	var row := i / 2
-	return Rect2(Vector2(s.end.x - 2 * bw - g + col * (bw + g), s.end.y - 3 * bh - 2 * g + row * (bh + g)), Vector2(bw, bh))
-
-
-func card_rect(i: int) -> Rect2:
-	var s := safe()
-	var cw := u(62)
-	var ch := u(40)
+func command_rect(i: int) -> Rect2:
+	var c: Rect2 = columns()[0]
+	var top := c.position.y + u(16)
+	var h := u(25)
 	var g := u(4)
-	return Rect2(Vector2(s.end.x - (Shadow.HAND_MAX - i) * (cw + g), s.position.y + (u(-6) if picked == i else 0.0)), Vector2(cw, ch))
+	if not landscape():
+		top = c.position.y
+		h = minf(u(25), (c.size.y - u(30)) / 10.0 - g)
+	return Rect2(Vector2(c.position.x, top + i * (h + g)), Vector2(c.size.x, h))
+
+
+## The right column's cards: a strip each, the picked one (else the last)
+## opened out with its picture.
+func card_rect(i: int) -> Rect2:
+	var c: Rect2 = columns()[1]
+	var top := c.position.y + u(26)
+	var strip := u(22)
+	var g := u(3)
+	var open: int = picked if (tool == "card" and picked >= 0) else sim.hand.size() - 1
+	var y := top
+	for j in i:
+		y += (u(96) if j == open else strip) + g
+	return Rect2(Vector2(c.position.x, y), Vector2(c.size.x, u(96) if i == open else strip))
 
 
 # ── Drawn over the picture ───────────────────────────────────────────────────
@@ -412,130 +537,179 @@ func _paint() -> void:
 
 
 func _text(p: Vector2, t: String, size: float, c := INK, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
-	var s := int(u(size))
-	ui.draw_string_outline(font, p + Vector2(0, u(size) * 0.8), t, align, w, s, int(u(3)), Color(0.03, 0.03, 0.06, 0.8))
-	ui.draw_string(font, p + Vector2(0, u(size) * 0.8), t, align, w, s, c)
+	ui.draw_string(font, (p + Vector2(0, u(size) * 0.8)).round(), t, align, w, int(u(size)), c)
 
 
 func _panel(r: Rect2, edge := EDGE, fill := PANEL) -> void:
 	ui.draw_rect(r, fill)
-	ui.draw_rect(r, edge, false, maxf(1.0, u(1.5)))
+	ui.draw_rect(r.grow(-maxf(1.0, u(1))), edge, false, maxf(1.0, u(1.5)))
 
 
-func _button(r: Rect2, t: String, do: Callable, loud := false, size := 16.0) -> void:
-	_panel(r, GOLD if loud else EDGE, Color(0.36, 0.17, 0.1, 0.9) if loud else PANEL)
-	_text(Vector2(r.position.x, r.get_center().y - u(size) * 0.45), t, size, INK if not loud else Color("fff3d6"), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+## A button: label over an optional second line, Pack-hero's style (dark
+## green edge, the picked one lit green).
+func _button(r: Rect2, t: String, do: Callable, loud := false, size := 12.0, under := "") -> void:
+	_panel(r, GOLD if loud else EDGE, PANEL)
+	var y := r.get_center().y - u(size) * (0.95 if under != "" else 0.5)
+	_text(Vector2(r.position.x, y), t, size, INK, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	if under != "":
+		_text(Vector2(r.position.x, y + u(size) * 0.95), under, size * 0.85, DIM, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	buttons.append([r, do])
 
 
 func _bar(r: Rect2, k: float, c: Color) -> void:
-	ui.draw_rect(r.grow(u(1)), Color(0.03, 0.03, 0.05, 0.9))
+	ui.draw_rect(r, Color("2a2826"))
 	ui.draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(k, 0.0, 1.0), r.size.y)), c)
 
 
 func _menu_page() -> void:
 	var s := safe()
-	_text(s.position, TITLE, 30, GOLD)
+	_text(s.position, TITLE, 30, INK)
 	_text(s.position + Vector2(0, u(34)), "v" + Update.current(), 11, DIM)
-	_button(Rect2(s.end.x - u(88), s.position.y, u(88), u(30)), "SETTINGS", func(): settings = true, false, 12)
+	_button(Rect2(s.end.x - u(88), s.position.y, u(88), u(30)), "Settings", func(): settings = true, false, 12)
 	if updater.state in ["new", "downloading", "ready", "download_failed"]:
 		_button(Rect2(s.end.x - u(150), s.position.y + u(36), u(150), u(30)), updater.label(), updater.tap, true, 12)
 	var w := minf(s.size.x, u(300))
-	_button(Rect2(s.get_center().x - w / 2, s.end.y - u(64), w, u(56)), "PLAY", play, true, 20)
+	_button(Rect2(s.get_center().x - w / 2, s.end.y - u(64), w, u(56)), "Play", play, true, 20)
 
 
 func _game_page() -> void:
-	var s := safe()
 	var hero = sim.hero
-	# health, stamina, flasks, what's in hand
-	_bar(Rect2(s.position, Vector2(u(150), u(7))), hero.hp / hero.most, RED)
-	_bar(Rect2(s.position + Vector2(0, u(11)), Vector2(u(120), u(5))), hero.st / Shadow.HERO.stamina, Color("6fae4a"))
-	var line: String = Shadow.WEAPONS[sim.weapon].name
-	if sim.swings > 0:
-		line += " x%d" % sim.swings
-	if sim.blocks > 0:
-		line += "   SHIELD x%d" % sim.blocks
-	if sim.flame != "":
-		line += "   " + sim.flame.to_upper() + " IN HAND"
-	if sim.coat != "":
-		line += "   " + sim.coat.to_upper() + " BLADE x%d" % sim.coat_hits
-	if sim.guard:
-		line += "   GUARD"
-	_text(s.position + Vector2(0, u(20)), line, 10, INK)
-	# the boss
+	var f := fit()
+	# the picture's frame
+	ui.draw_rect(Rect2(f[0], Vector2(f[2], ShadowView.H) * float(f[1])).grow(u(2)), FRAME, false, maxf(1.0, u(1.5)))
+	var cl: Rect2 = columns()[0]
+	var cr: Rect2 = columns()[1]
+	# health and stamina atop the left column
+	_bar(Rect2(cl.position, Vector2(cl.size.x, u(5))), hero.hp / hero.most, INK)
+	_bar(Rect2(cl.position + Vector2(0, u(8)), Vector2(cl.size.x, u(3))), hero.st / Shadow.HERO.stamina, GOLD)
+	# the commands
+	var cmds := commands()
+	for i in cmds.size():
+		var c: Array = cmds[i]
+		var r := command_rect(i)
+		_button(r, c[1] + " " + c[2], c[5], c[4], 11, c[3])
+		match c[0]:
+			"attack":
+				_pips(r, sim.swings, GOLD)
+			"flask":
+				_pips(r, sim.flasks, RED)
+			"guard":
+				if sim.blocks > 0:
+					_pips(r, sim.blocks, INK)
+	# settings, bottom left
+	var cog := Rect2(Vector2(cl.position.x, cl.end.y - u(22)), Vector2(u(22), u(22)))
+	_cog(cog.get_center(), DIM)
+	buttons.append([cog, func(): settings = true])
+	# the knight's health atop the right column
 	var b = sim.boss()
 	if b and b.aware and b.alive():
-		var bw := minf(s.size.x * 0.5, u(260))
-		_text(Vector2(s.get_center().x - bw / 2, s.end.y - u(40)), "THE KNIGHT", 11, INK)
-		_bar(Rect2(Vector2(s.get_center().x - bw / 2, s.end.y - u(26)), Vector2(bw, u(6))), b.hp / b.most, RED)
-	# cards
-	for i in Shadow.HAND_MAX:
-		var r := card_rect(i)
-		if i < sim.hand.size():
-			var c: Dictionary = Shadow.CARDS[sim.hand[i]]
-			var edge := GOLD if picked == i else EDGE
-			_panel(r, edge, Color(0.12, 0.1, 0.09, 0.92))
-			_text(r.position + Vector2(u(3), u(3)), str(i + 1), 8, DIM)
-			_text(Vector2(r.position.x, r.get_center().y - u(5)), c.name, 10, INK, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
-			var ii := i
-			buttons.append([r, func(): _card(ii)])
-		else:
-			ui.draw_rect(r, Color(1, 1, 1, 0.04), false, 1.0)
-	_text(Vector2(s.end.x - u(200), s.position.y + u(44)), "DECK %d   USED %d" % [sim.deck.size(), sim.used.size()], 8, DIM)
-	# the pad
-	for what in PAD:
-		var r := pad_rect(what)
-		var held: bool = (what == "left" and sim.hold < 0) or (what == "right" and sim.hold > 0)
-		_panel(r, GOLD if held else EDGE, Color(0.07, 0.065, 0.1, 0.55))
-		var c := r.get_center()
-		var k := r.size.x * 0.22
-		match what:
-			"left":
-				ui.draw_colored_polygon(PackedVector2Array([c + Vector2(-k, 0), c + Vector2(k * 0.7, -k), c + Vector2(k * 0.7, k)]), INK)
-			"right":
-				ui.draw_colored_polygon(PackedVector2Array([c + Vector2(k, 0), c + Vector2(-k * 0.7, -k), c + Vector2(-k * 0.7, k)]), INK)
-			"jump":
-				ui.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -k), c + Vector2(-k, k * 0.7), c + Vector2(k, k * 0.7)]), INK)
-				buttons.append([r, func(): want(sim.jump)])
-			"drop":
-				ui.draw_colored_polygon(PackedVector2Array([c + Vector2(0, k * 0.5), c + Vector2(-k * 0.6, -k * 0.3), c + Vector2(k * 0.6, -k * 0.3)]), DIM)
-				buttons.append([r, func(): want(sim.drop_down)])
-	# the actions
-	for i in ACTS.size():
-		var r := act_rect(i)
-		match ACTS[i][0]:
-			"attack":
-				_button(r, "ATTACK", func(): _aim_at(_ahead_point()), false, 12)
-			"roll":
-				_button(r, "ROLL", func(): want(func() -> bool: return sim.roll(sim.hold)), false, 12)
-			"guard":
-				_button(r, "GUARD", sim.toggle_guard, sim.guard, 12)
-			"flask":
-				_button(r, "FLASK %d" % sim.flasks, func(): want(sim.drink), false, 12)
-			"wait":
-				_button(r, "WAIT", func(): want(sim.wait), false, 12)
-			"extra":
-				if sim.near_rest():
-					_button(r, "REST", _rest, true, 12)
-				elif sim.flame != "":
-					_button(r, "BLADE", func(): want(sim.coat_blade), true, 12)
-	_button(Rect2(Vector2(s.position.x + u(158), s.position.y), Vector2(u(30), u(24))), "II", func(): settings = true, false, 11)
+		_bar(Rect2(cr.position, Vector2(cr.size.x, u(5))), b.hp / b.most, DIM)
+		_text(cr.position + Vector2(0, u(8)), "The Knight", 10, INK)
+	# the cards
+	for i in sim.hand.size():
+		_hand_card(i, card_rect(i))
+	_text(Vector2(cr.position.x, cr.end.y - u(14)), "Deck %d   Used %d" % [sim.deck.size(), sim.used.size()], 9, DIM)
 	if told_t > 0.0:
-		var c := GOLD
+		var c := INK
 		c.a = clampf(told_t * 2.0, 0.0, 1.0)
-		_text(Vector2(s.position.x, s.position.y + s.size.y * 0.3), told, 24, c, HORIZONTAL_ALIGNMENT_CENTER, s.size.x)
+		var vr := Rect2(f[0], Vector2(f[2], ShadowView.H) * float(f[1]))
+		_text(Vector2(vr.position.x, vr.position.y + vr.size.y * 0.3), told, 22, c, HORIZONTAL_ALIGNMENT_CENTER, vr.size.x)
 	if not hero.alive() and died_t > 0.6:
 		ui.draw_rect(Rect2(Vector2.ZERO, vs()), Color(0, 0, 0, clampf((died_t - 0.6) * 0.8, 0.0, 0.6)))
-		_text(Vector2(0, vs().y * 0.38), "YOU DIED", 34, Color("b8322a"), HORIZONTAL_ALIGNMENT_CENTER, vs().x)
+		_text(Vector2(0, vs().y * 0.38), "You Died", 34, RED, HORIZONTAL_ALIGNMENT_CENTER, vs().x)
 		if died_t > 1.0:
 			_text(Vector2(0, vs().y * 0.52), "tap to rise at the fire", 12, DIM, HORIZONTAL_ALIGNMENT_CENTER, vs().x)
 
 
-## Straight ahead of him, for the ATTACK button.
-func _ahead_point() -> Vector2:
-	var f := fit()
-	var w: Vector2 = sim.shoulder(sim.hero) + Vector2(40 * sim.hero.face, 0)
-	return (w - view.cam) * float(f[1]) + f[0]
+## Small squares along a button's right edge: how many left.
+func _pips(r: Rect2, n: int, c: Color) -> void:
+	var sz := u(4)
+	for j in mini(n, 8):
+		ui.draw_rect(Rect2(Vector2(r.end.x - u(8) - j * (sz + u(2)) - sz, r.get_center().y - sz / 2.0), Vector2(sz, sz)), c)
+
+
+func _cog(p: Vector2, c: Color) -> void:
+	for j in 8:
+		var a := TAU * j / 8.0
+		ui.draw_rect(Rect2(p + Vector2(cos(a), sin(a)) * u(6) - Vector2.ONE * u(1.5), Vector2.ONE * u(3)), c)
+	ui.draw_circle(p, u(5), c)
+	ui.draw_circle(p, u(2), PANEL)
+
+
+## Each card's colour strip, by what it is.
+func _card_col(id: String) -> Color:
+	var c: Dictionary = Shadow.CARDS[id]
+	if c.has("weapon"):
+		return Color("8a94a8")
+	if c.has("blocks"):
+		return Color("a0764a")
+	if c.get("flame", "") == "fire":
+		return Color("ae603b")
+	if c.get("flame", "") == "poison":
+		return Color("7a9a3a")
+	if c.has("shot"):
+		return Color("599286")
+	return Color("c36c43")  # HEAVY
+
+
+## What a card takes: steps to do.
+func _card_steps(id: String) -> int:
+	var c: Dictionary = Shadow.CARDS[id]
+	if id == "heavy":
+		var n := 0
+		for k in Shadow.MOVES[String(sim.weapon_spec().heavy)].keys:
+			if String(k[2]) != "r":
+				n += int(k[0])
+		return n
+	if c.has("shot"):
+		return Shadow.CAST
+	if c.has("flame"):
+		return 3
+	return 2
+
+
+func _hand_card(i: int, r: Rect2) -> void:
+	var id: String = sim.hand[i]
+	var c: Dictionary = Shadow.CARDS[id]
+	var on := tool == "card" and picked == i
+	_panel(r, GOLD if on else FRAME, CARD)
+	ui.draw_rect(Rect2(r.position + Vector2(u(4), u(4)), Vector2(u(3), u(14))), _card_col(id))
+	_text(r.position + Vector2(u(11), u(4)), str(i + 1), 10, DIM)
+	_text(r.position + Vector2(u(22), u(4)), String(c.name).capitalize(), 11, INK)
+	if r.size.y > u(40):
+		var pic := Rect2(r.position + Vector2(u(5), u(22)), Vector2(r.size.x - u(10), r.size.y - u(44)))
+		ui.draw_rect(pic, CARD_PIC)
+		ui.draw_rect(Rect2(pic.position, Vector2(pic.size.x, maxf(1.0, u(1)))), _card_col(id).darkened(0.3))
+		_card_pic(id, pic)
+		var what := "Aim" if c.get("aim", false) else "Self"
+		_text(Vector2(r.position.x + u(6), r.end.y - u(18)), "%s  %d steps" % [what, _card_steps(id)], 10, _card_col(id))
+	var ii := i
+	buttons.append([r, func(): _card(ii)])
+
+
+## A card's picture: a few blocks, whole UI pixels.
+const PICS := {
+	"weapon": ["....#", "...#.", "..#..", "##...", ".#...", "#.#.."],
+	"blocks": ["#####", "#.#.#", "#####", ".###.", "..#.."],
+	"flame": ["..#..", "..#..", ".###.", ".###.", "#####", "#####", ".###."],
+	"shot": ["#...#", ".#.#.", "..#..", ".#.#.", "#...#"],
+	"heavy": ["..##.", ".####", "####.", ".##..", "#...."],
+}
+
+
+func _card_pic(id: String, r: Rect2) -> void:
+	var c: Dictionary = Shadow.CARDS[id]
+	var key := "heavy"
+	for k in ["weapon", "blocks", "flame", "shot"]:
+		if c.has(k):
+			key = k
+	var rows: Array = PICS[key]
+	var px := floorf(minf(r.size.x / 7.0, r.size.y / (rows.size() + 2)))
+	var o := r.get_center() - Vector2(5 * px, rows.size() * px) / 2.0
+	for y in rows.size():
+		for x in 5:
+			if String(rows[y])[x] == "#":
+				ui.draw_rect(Rect2((o + Vector2(x, y) * px).round(), Vector2(px, px)), _card_col(id))
 
 
 func _settings_page() -> void:
@@ -544,20 +718,20 @@ func _settings_page() -> void:
 	var s := safe()
 	var r := Rect2(s.get_center() - Vector2(u(160), u(115)), Vector2(u(320), u(230)))
 	_panel(r)
-	_text(r.position + Vector2(u(14), u(14)), "SCREEN", 15, DIM)
+	_text(r.position + Vector2(u(14), u(14)), "Screen", 15, DIM)
 	for i in 3:
 		var b := Rect2(r.position + Vector2(u(14) + i * u(99), u(38)), Vector2(u(94), u(42)))
 		var o: String = ORIENTS[i]
-		_button(b, o.to_upper(), func():
+		_button(b, o.capitalize(), func():
 			orient = o
 			_turn()
 			_save(), orient == o, 12)
 	_button(Rect2(r.position + Vector2(u(14), u(98)), Vector2(u(292), u(42))), updater.label(), updater.tap, updater.state in ["new", "ready"], 14)
 	if mode == "game":
-		_button(Rect2(r.position + Vector2(u(14), u(172)), Vector2(u(140), u(44))), "MAIN MENU", quit_game, false, 14)
-		_button(Rect2(r.position + Vector2(u(166), u(172)), Vector2(u(140), u(44))), "CARRY ON", func(): settings = false, true, 14)
+		_button(Rect2(r.position + Vector2(u(14), u(172)), Vector2(u(140), u(44))), "Main Menu", quit_game, false, 14)
+		_button(Rect2(r.position + Vector2(u(166), u(172)), Vector2(u(140), u(44))), "Carry On", func(): settings = false, true, 14)
 	else:
-		_button(Rect2(r.position + Vector2(u(14), u(172)), Vector2(u(292), u(44))), "DONE", func(): settings = false, true, 16)
+		_button(Rect2(r.position + Vector2(u(14), u(172)), Vector2(u(292), u(44))), "Done", func(): settings = false, true, 16)
 
 
 func _save() -> void:

@@ -18,6 +18,10 @@ const LEDGE := Color("6b4a30")
 const OUT := Color("141218")
 
 var sim
+var w := W  # px across: as wide as the screen leaves room for
+## What the picked command would do, drawn over the world: {kind: "path"
+## (dots), "strike" (a line), "mark"; pts: world points; ok: can do it now}.
+var preview := {}
 var t := 1.0  # how far through the step being shown (0..1)
 var cam := Vector2.ZERO
 var time := 0.0
@@ -58,8 +62,8 @@ func drawn_at(u) -> Vector2:
 ## The camera's corner: the hero a little low of middle, kept inside the map.
 func aim_camera() -> void:
 	var p: Vector2 = drawn_at(sim.hero)
-	var c := p - Vector2(W / 2.0, H * 0.5)
-	c.x = clampf(c.x, 0.0, sim.cols * Shadow.T - W)
+	var c := p - Vector2(w / 2.0, H * 0.5)
+	c.x = clampf(c.x, 0.0, maxf(0.0, sim.cols * Shadow.T - w))
 	c.y = clampf(c.y, 0.0, sim.rows * Shadow.T - H + 40.0)
 	cam = c.round()
 	position = -cam
@@ -86,7 +90,7 @@ func lights() -> Array:
 	out.append([r, 90.0 + 4.0 * sin(time * 9.0), 1.0])
 	for tp in sim.torches:
 		var p: Vector2 = tp - cam
-		if p.x > -80 and p.x < W + 80 and p.y > -80 and p.y < H + 80:
+		if p.x > -80 and p.x < w + 80 and p.y > -80 and p.y < H + 80:
 			out.append([p, 70.0 + 3.0 * sin(time * 11.0 + tp.x), 0.9])
 	for s in sim.shots:
 		if s.kind in ["fire", "bolt"]:
@@ -105,9 +109,9 @@ func _draw() -> void:
 	aim_camera()
 	var x0 := maxi(0, floori(cam.x / Shadow.T))
 	var y0 := maxi(0, floori(cam.y / Shadow.T))
-	var x1 := mini(sim.cols - 1, x0 + W / Shadow.T + 1)
+	var x1 := mini(sim.cols - 1, x0 + w / Shadow.T + 1)
 	var y1 := mini(sim.rows - 1, y0 + H / Shadow.T + 1)
-	draw_rect(Rect2(cam, Vector2(W, H)), WALL)
+	draw_rect(Rect2(cam, Vector2(w, H)), WALL)
 	# the back wall: rough blocks
 	for y in range(y0, y1 + 1):
 		for x in range(x0, x1 + 1):
@@ -150,6 +154,7 @@ func _draw() -> void:
 		_unit(f)
 	_unit(sim.hero)
 	_shots()
+	_preview()
 	for b in bits:
 		var k: float = 1.0 - b.t / 0.6
 		if b.kind == "num":
@@ -160,6 +165,50 @@ func _draw() -> void:
 			for i in 6:
 				var a := TAU * i / 6.0 + time
 				draw_rect(Rect2((b.at + Vector2(cos(a), sin(a)) * (3.0 + 10.0 * (1.0 - b.t / 0.3))).round(), Vector2(1, 1)), b.c)
+
+
+const AIM := Color("9fc862")  # the picked command's preview (as Pack-hero's picked green)
+const AIM_NO := Color("6a655c")  # it can't be done right now
+
+
+func _preview() -> void:
+	if preview.is_empty():
+		return
+	var col: Color = AIM if preview.get("ok", true) else AIM_NO
+	var pts: Array = preview.get("pts", [])
+	match String(preview.kind):
+		"path":
+			for i in pts.size():
+				draw_rect(Rect2((pts[i] as Vector2).round() - Vector2(0, 1), Vector2(1, 1)), col)
+			if not pts.is_empty():
+				_mark(pts[-1], col)
+		"strike":
+			var last := Vector2.INF
+			for q in pts:
+				if last != Vector2.INF:
+					draw_line(last.round(), (q as Vector2).round(), col, 1.0)
+				last = q
+		"shot":
+			if pts.size() == 2:
+				var a: Vector2 = pts[0]
+				var d: Vector2 = ((pts[1] as Vector2) - a).normalized()
+				for i in 24:
+					var q := a + d * (4.0 + 6.0 * i)
+					if sim.solid_at(q):
+						break
+					draw_rect(Rect2(q.round(), Vector2(1, 1)), col)
+		"mark":
+			if not pts.is_empty():
+				_mark(pts[0], col)
+
+
+## Where a command ends: a small bracket on the ground.
+func _mark(at: Vector2, col: Color) -> void:
+	var p := at.round()
+	draw_rect(Rect2(p + Vector2(-3, -1), Vector2(2, 1)), col)
+	draw_rect(Rect2(p + Vector2(2, -1), Vector2(2, 1)), col)
+	draw_rect(Rect2(p + Vector2(-3, -3), Vector2(1, 2)), col)
+	draw_rect(Rect2(p + Vector2(3, -3), Vector2(1, 2)), col)
 
 
 func _stage() -> void:

@@ -16,7 +16,7 @@ const AIM_MAX := 75.0  # how far up or down an attack can be aimed
 
 const HERO := {
 	"rig": "res://art/knight.rig.json", "hp": 200, "w": 8.0, "h": 20.0,
-	"walk": 3.0, "air": 3.0, "jump": -8.3, "jump_st": 10,
+	"walk": 3.0, "jump": -8.3, "jump_x": 4.0, "jump_st": 10,  # jump_x: the most sideways a jump can go, px a step
 	"stamina": 100, "back": 4, "guard_back": 2,
 	"hurt": 3, "push": 5.0,
 	"roll": {"steps": 7, "px": 5.0, "safe": 4, "st": 25},
@@ -470,17 +470,78 @@ func loose(kind: String, at: Vector2) -> bool:
 	return true
 
 
-func jump() -> bool:
+## Jumps toward at (straight up without one): the angle's set now, and
+## there's no steering once he's off the ground. At a point below him while
+## he's on a ledge, he drops through it instead (drifting that way).
+func jump(at := Vector2.INF) -> bool:
 	if not hero.alive() or hero.air or hero.hurt > 0 or not (hero.cur.is_empty() or hero.cur.k == "walk"):
 		return false
+	var vx := jump_x(at)
+	if at != Vector2.INF and at.y > hero.pos.y + T and on_ledge():
+		if not drop_down():
+			return false
+		hero.vel.x = clampf(vx, -HERO.walk, HERO.walk)
+		return true
 	if hero.st < HERO.jump_st:
 		return false
 	hero.st -= HERO.jump_st
-	hero.vel.y = HERO.jump
+	hero.vel = Vector2(vx, HERO.jump)
+	if vx != 0.0:
+		hero.face = int(signf(vx))
 	hero.air = true
 	hero.cur = {}
 	events.append({"what": "jump"})
 	return true
+
+
+## Sideways px a step for a jump aimed at `at` (to land about there).
+func jump_x(at: Vector2) -> float:
+	if at == Vector2.INF:
+		return 0.0
+	var air := 2.0 * absf(HERO.jump) / G  # steps to come back down to the same height
+	return clampf((at.x - hero.pos.x) / air, -HERO.jump_x, HERO.jump_x)
+
+
+func on_ledge() -> bool:
+	return ledge_at(floori(hero.pos.x / T), floori((hero.pos.y + 0.5) / T))
+
+
+## Where a jump aimed at `at` would go: points, a step apart, till it lands.
+func jump_path(at: Vector2) -> Array:
+	var g := Unit.new()
+	g.pos = hero.pos
+	g.w = hero.w
+	g.h = hero.h
+	g.vel = Vector2(jump_x(at), HERO.jump)
+	g.air = true
+	if at.y > hero.pos.y + T and on_ledge():
+		g.vel = Vector2(clampf(g.vel.x, -HERO.walk, HERO.walk), 0.0)
+		g.drop = 6
+		g.pos.y += 1.0
+	var pts := [g.pos]
+	for i in 60:
+		_move_x(g, g.vel.x)
+		_fall(g)
+		pts.append(g.pos)
+		if not g.air:
+			break
+	return pts
+
+
+## The tip's path, if he attacked toward at now (heavy: HEAVY's).
+func attack_path(at: Vector2, heavy := false) -> Array:
+	var keep := [hero.cur, hero.face, combo, combo_at, guard, hero.st, events.size()]
+	var pts: Array = []
+	if attack(at, heavy):
+		pts = strike_path(hero)
+	hero.cur = keep[0]
+	hero.face = keep[1]
+	combo = keep[2]
+	combo_at = keep[3]
+	guard = keep[4]
+	hero.st = keep[5]
+	events.resize(keep[6])
+	return pts
 
 
 ## Falls through the ledge he's standing on.
@@ -606,9 +667,8 @@ func step() -> void:
 		hero.pace = HERO.walk
 		hero.strides += 1
 		hero.moving = true
-	elif hero.air and hero.cur.is_empty() and hold != 0:
-		hero.face = hold
-		_move_x(hero, hold * HERO.air)
+	elif hero.air:
+		_move_x(hero, hero.vel.x)  # (set when he jumped)
 	_act(hero)
 	# the enemies
 	for f in foes:
@@ -799,6 +859,7 @@ func _fall(u: Unit) -> void:
 	u.pos.y = ny
 	if not u.air:
 		u.land = 2
+		u.vel.x = 0.0
 	if not u.air and u == hero:
 		events.append({"what": "land"})
 
