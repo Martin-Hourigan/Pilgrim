@@ -592,7 +592,7 @@ func _coat_fx(u, b: Dictionary, r: Transform2D, o: Dictionary, p: Vector2) -> vo
 		_poison_ball(q, 1.0)
 
 
-const SPARK := [Color("c23a26"), Color("8a2a1e"), Color("e05a3a")]  # summoning sparks, the dash's reds
+const SPARK := [Color("a80c0c"), Color("6a0606"), Color("c81414")]  # summoning sparks: deep primary reds
 const GHOST := [Color("8a2a1e"), Color("5a1c15"), Color("36110d")]
 ## Legs through a swing: the front foot steps forward over the strike, the
 ## stance is held, then the back foot comes up over the last of the recovery.
