@@ -61,6 +61,14 @@ func _map() -> void:
 	check(kinds.get("soldier", 0) == 3 and kinds.get("archer", 0) == 1 and kinds.get("boss", 0) == 1, "3 soldiers, an archer, the knight", str(kinds))
 	check(s.ground_under(s.hero.pos) and not s.hero.air, "standing on the ground")
 	check(s.hand.size() == Shadow.DEAL, "dealt %d cards" % Shadow.DEAL)
+	# the way into the knight's arena: walk off the raised ground under its wall
+	var w := Shadow.new(1)
+	w.foes = []
+	w.hero.pos = Vector2(101 * 8, 20 * 8)
+	w.hero.was = w.hero.pos
+	w.hold = 1
+	steps(w, 40)
+	check(w.hero.pos.x > 108 * 8 and not w.hero.air, "walks into the knight's arena", str(w.hero.pos))
 
 
 func _moves() -> void:

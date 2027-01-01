@@ -505,8 +505,8 @@ func command_rect(i: int) -> Rect2:
 	var h := u(25)
 	var g := u(4)
 	if not landscape():
-		top = c.position.y
-		h = minf(u(25), (c.size.y - u(30)) / 10.0 - g)
+		# (under the health and stamina bars)
+		h = minf(u(25), (c.size.y - u(16) - u(30)) / 10.0 - g)
 	return Rect2(Vector2(c.position.x, top + i * (h + g)), Vector2(c.size.x, h))
 
 

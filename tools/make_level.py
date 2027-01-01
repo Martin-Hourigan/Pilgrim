@@ -46,7 +46,7 @@ put(100, 19, "s")
 put(92, 14, "t")
 fill(105, 25, W - 1, H - 1)     # down into the arena
 fill(105, 4, W - 1, 8)          # (the arena's roof, higher up)
-fill(105, 4, 106, 18)           # the arena's left wall, above the way in
+fill(105, 4, 106, 15)           # the arena's left wall, high enough to walk under
 put(108, 24, "D")
 fill(118, 19, 122, 19, "=")
 fill(132, 19, 136, 19, "=")
