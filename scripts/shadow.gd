@@ -15,7 +15,7 @@ const SWEEP := 6  # checks between one step and the next, so a fast blade can't 
 const AIM_MAX := 75.0  # how far up or down an attack can be aimed
 
 const HERO := {
-	"rig": "res://art/knight.rig.json", "hp": 200, "w": 8.0, "h": 20.0,
+	"rig": "res://art/skeleton.rig.json", "hp": 200, "w": 8.0, "h": 20.0,
 	"walk": 3.0, "jump": -8.3, "jump_x": 4.0, "jump_st": 10,  # jump_x: the most sideways a jump can go, px a step
 	"stamina": 100, "back": 4, "guard_back": 2,
 	"hurt": 3, "push": 5.0,

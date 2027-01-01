@@ -10,7 +10,7 @@ const ShadowView = preload("res://scripts/shadow_view.gd")
 const STAGE := Rect2(860, 0, 384, 216)  # in the world: the bottom floor on the knight's arena floor, so arrows fly
 const PAUSE := 6  # steps standing between attacks
 const STEP_T := 0.07
-const HERO_RIG := "res://art/knight.rig.json"
+const HERO_RIG := "res://art/skeleton.rig.json"
 ## [floor y (from the stage's top), [[label, who, weapon, move, heavy], ...]]; who:
 ## "hero" (his puppet) or a FOES kind; move "draw" = the archer's.
 const ROWS := [

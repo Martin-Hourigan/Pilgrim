@@ -129,3 +129,6 @@ MY CALLS:
 - Still passes through soldiers, not the knight.
 - Three afterimages in dark reds (was greens; red for now, may change) where he really was on the last steps.
 - Key stays R.
+
+## HERO IS A SKELETON
+The hero is drawn as a skeleton (art/skeleton.rig.json) in place of the knight in the sallet. Same joints, so all moves and weapons carry over. knight.rig.json kept.
