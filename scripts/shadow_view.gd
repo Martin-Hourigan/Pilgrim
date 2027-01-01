@@ -341,6 +341,10 @@ func _unit(u) -> void:
 		rot["shin_f"] = deg_to_rad(85) * d
 		rot["thigh_b"] = deg_to_rad(-25) * d
 		rot["shin_b"] = deg_to_rad(70) * d
+	if grounded and u.cur.get("k", "") == "swing" and u.cur.has("keys"):
+		var st := _swing_stance(u.cur, float(u.cur.s) - 1.0 + t)
+		for k in st:
+			rot[k] = float(rot.get(k, 0.0)) + float(st[k]) if k == "torso" else st[k]
 	if u.cur.get("k", "") == "dash":
 		# low slide: front leg reaching, back knee down, leaning in
 		rot["thigh_f"] = deg_to_rad(-50)
@@ -385,6 +389,35 @@ func _unit(u) -> void:
 
 
 const GHOST := [Color("8a2a1e"), Color("5a1c15"), Color("36110d")]
+## Legs through a swing: the front foot steps forward over the strike, the
+## stance is held, then the back foot comes up over the last of the recovery.
+func _swing_stance(c: Dictionary, sf: float) -> Dictionary:
+	var a := -1.0
+	var b := 0.0
+	var total := 0.0
+	for k in c["keys"]:
+		if String(k[2]) == "s":
+			if a < 0.0:
+				a = total
+			b = total + float(k[0])
+		total += float(k[0])
+	if a < 0.0:
+		return {}
+	var rest: float = minf(3.0, total - b)
+	var fwd := smoothstep(a - 0.5, b, sf)  # front foot out
+	var back := smoothstep(total - rest, total, sf)  # back foot up
+	var k := fwd * (1.0 - back)
+	var lift_f := sin(PI * clampf((sf - (a - 0.5)) / (b - a + 0.5), 0.0, 1.0))
+	var lift_b := sin(PI * clampf((sf - (total - rest)) / maxf(rest, 0.01), 0.0, 1.0))
+	return {
+		"thigh_f": deg_to_rad(-34.0 * k - 30.0 * lift_f),
+		"shin_f": deg_to_rad(14.0 * k + 50.0 * lift_f),
+		"thigh_b": deg_to_rad(28.0 * k - 30.0 * lift_b),
+		"shin_b": deg_to_rad(8.0 * k + 45.0 * lift_b),
+		"torso": deg_to_rad(6.0 * k),
+	}
+
+
 const RUN_STRIDE := 6.0  # steps for one leg to come through when running
 
 
