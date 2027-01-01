@@ -171,6 +171,64 @@ func _scene_skel_dash() -> void:
 	await _scene_dash()
 
 
+## Pictures with no steps (what plays in real time: summoning, burning).
+func linger(n: int) -> void:
+	for i in n:
+		await pic()
+
+
+func _fx_start() -> void:
+	s.hero.pos = Vector2(64 * 8, 24 * 8)
+	s.hero.was = s.hero.pos
+	s.hero.face = 1
+	foe("soldier", 40)
+	s.foes[0].aware = false
+	await run(2)
+
+
+## FIRE summoned into the off hand, thrown at a soldier, who burns.
+func _scene_fx_fire() -> void:
+	await _fx_start()
+	s.hand = ["fire"]
+	s.play(0)
+	await run(3)
+	await linger(8)
+	s.loose("fire", s.foes[0].mid() + Vector2(0, -6))
+	await run(14)
+	await linger(20)
+	await run(8)
+
+
+## POISON summoned, put on the blade, a soldier cut and poisoned.
+func _scene_fx_poison() -> void:
+	await _fx_start()
+	s.hand = ["poison"]
+	s.play(0)
+	await run(3)
+	await linger(8)
+	s.coat_blade()
+	await run(2)
+	await linger(10)
+	s.foes[0].pos.x = s.hero.pos.x + 18
+	s.foes[0].was = s.foes[0].pos
+	s.attack(s.foes[0].mid(), false)
+	await run(12)
+	await linger(20)
+	await run(6)
+
+
+## Weapons from cards: the greatsword, the spear, the shield.
+func _scene_fx_weapons() -> void:
+	await _fx_start()
+	s.foes[0].pos.x += 200
+	s.foes[0].was = s.foes[0].pos
+	s.hand = ["greatsword", "spear", "shield"]
+	for i in 3:
+		s.play(0)
+		await run(2)
+		await linger(14)
+
+
 ## A shield held up, a soldier's blows blocked, then lowered.
 func _scene_block() -> void:
 	s.hero.pos = Vector2(41 * 8, 24 * 8)

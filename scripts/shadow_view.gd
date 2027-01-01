@@ -77,6 +77,21 @@ func saw(e: Dictionary) -> void:
 			bits.append({"kind": "spark", "at": e.at, "t": 0.25, "c": Color("ffe8b0")})
 		"dodged":
 			bits.append({"kind": "num", "at": sim.hero.mid(), "t": 0.5, "text": "-", "c": Color("c8ccd8")})
+		"card":
+			var cd: Dictionary = Shadow.CARDS.get(e.card, {})
+			var what := ""
+			if cd.has("flame"):
+				what = cd.flame
+			elif cd.has("blocks"):
+				what = "shield"
+			elif cd.has("weapon"):
+				what = "weapon"
+			if what != "":
+				bits.append({"kind": "summon", "what": what, "t": SUMMON_T, "c": KIND_COL.get(what, Color("fff4d8"))})
+		"coat":
+			bits.append({"kind": "coat", "what": e.kind, "t": COAT_T, "c": KIND_COL[e.kind]})
+		"tick":
+			bits.append({"kind": "num", "at": e.at + Vector2(randf_range(-4, 4), 0), "t": 0.5, "text": str(roundi(e.dmg)), "c": KIND_COL[e.kind]})
 		"splash":
 			bits.append({"kind": "spark", "at": e.at, "t": 0.3, "c": Color("ff8a3a") if e.kind == "fire" else (Color("8ad04a") if e.kind == "poison" else Color("e8e0c8"))})
 
@@ -97,6 +112,9 @@ func lights() -> Array:
 			out.append([(s.was as Vector2).lerp(s.pos, t) - cam, 40.0, 0.8])
 	if sim.flame == "fire" or sim.coat == "fire":
 		out.append([h, 60.0, 0.5])
+	for u in [sim.hero] + sim.foes:
+		if u.alive() and u.status.has("burn"):
+			out.append([drawn_at(u) - cam - Vector2(0, 10), 45.0 + 4.0 * sin(time * 13.0 + u.pos.x), 0.7])
 	return out.slice(0, 8)
 
 
@@ -304,6 +322,12 @@ func _unit(u) -> void:
 		pz["cover"] = cover if sim.blocks > 0 else 0.0
 	var o: Dictionary = sim.look(u, pz)
 	var rot: Dictionary = o.rot
+	var summon: Dictionary = _summoning() if u == sim.hero else {}
+	if summon.get("what", "") in ["fire", "poison"]:
+		var f := 1.0 - float(summon.t) / SUMMON_T
+		var k := smoothstep(0.0, 0.3, f) * (1.0 - smoothstep(0.85, 1.0, f))
+		rot["arm_b"] = lerpf(float(rot.get("arm_b", 0.0)), deg_to_rad(-95), k)
+		rot["fore_b"] = lerpf(float(rot.get("fore_b", 0.0)), deg_to_rad(-45), k)
 	# legs: a walk (a slow one, or a quicker stride), the jump by how fast
 	# he's rising or falling, a crouch on landing
 	var ph: float = u.walked * 0.35
@@ -375,17 +399,197 @@ func _unit(u) -> void:
 	# what's held in the off hand, or on the blade
 	if u == sim.hero and (sim.flame != "" or sim.coat != ""):
 		var col := Color("ff8a2a") if (sim.flame == "fire" or sim.coat == "fire") else Color("8ad04a")
-		if sim.flame != "":
-			_flame_at(RigArt.point(u.rig, "off", r, o) + Vector2(0, 1), col, 3.0)
-		else:
+		if sim.flame != "" and (summon.is_empty() or 1.0 - float(summon.t) / SUMMON_T > 0.5):
+			_held(RigArt.point(u.rig, "off", r, o) + Vector2(0, 1), sim.flame)
+		elif sim.coat != "" and not _coating():
 			var b: Array = sim.blade(u, sim.lerp_pose(u.was_pose, u.pose, t), p, u.face)
-			for i in 4:
-				_flame_at((b[0] as Vector2).lerp(b[1], 0.3 + 0.2 * i), col, 2.0)
-	for k in u.status:
-		var col := Color("ff8a2a") if k == "burn" else Color("8ad04a")
-		if int(time * 8.0) % 2 == 0:
-			draw_rect(Rect2((p + Vector2(-2, -u.h * u.scale - 3)).round(), Vector2(1, 1)), col)
-			draw_rect(Rect2((p + Vector2(2, -u.h * u.scale * 0.6)).round(), Vector2(1, 1)), col)
+			_coated(b[0], b[1], sim.coat)
+	if u.dead:
+		return
+	var body: Array = []
+	for n in ["head", "arm_f", "hip", "shin_f", "arm_b", "shin_b"]:
+		body.append(RigArt.point(u.rig, n, r, o))
+	body[0] += Vector2(0, -3 * u.scale)
+	if u.status.has("burn"):
+		_burning(body)
+	if u.status.has("poison"):
+		_poisoned(body)
+	_status_marks(u, body[0] + Vector2(0, -7 * u.scale))
+	if not summon.is_empty():
+		_summon_fx(u, summon, r, o, p)
+	if u == sim.hero:
+		for b in bits:
+			if b.kind == "coat":
+				_coat_fx(u, b, r, o, p)
+
+
+const SUMMON_T := 0.45  # seconds the summoning shows (real time, like the shield)
+const COAT_T := 0.35
+const KIND_COL := {"fire": Color("ff8a2a"), "poison": Color("8ad04a"), "burn": Color("ff8a2a"),
+	"shield": Color("e8e0c8"), "weapon": Color("fff4d8")}
+const POISON_DARK := Color("3f6a22")
+const POISON_LIGHT := Color("c8f08a")
+
+
+func _summoning() -> Dictionary:
+	for b in bits:
+		if b.kind == "summon":
+			return b
+	return {}
+
+
+func _coating() -> bool:
+	for b in bits:
+		if b.kind == "coat":
+			return true
+	return false
+
+
+## A flame held in the off hand: fire licks up, poison is a bubbling ball.
+func _held(at: Vector2, kind: String) -> void:
+	if kind == "fire":
+		_flame_at(at, KIND_COL.fire, 3.0)
+		_embers(at + Vector2(0, -3), 3, 8.0)
+	else:
+		_poison_ball(at, 2.0)
+
+
+func _poison_ball(at: Vector2, rad: float) -> void:
+	var q := at.round()
+	draw_rect(Rect2(q - Vector2(rad, rad), Vector2(rad * 2, rad * 2)), POISON_DARK)
+	draw_rect(Rect2(q - Vector2(rad - 1, rad - 1), Vector2(maxf(1, rad * 2 - 2), maxf(1, rad * 2 - 2))), KIND_COL.poison)
+	var bob := int(time * 6.0) % 3
+	draw_rect(Rect2(q + Vector2(-1 + bob, -rad - 1 - bob), Vector2(1, 1)), POISON_LIGHT)
+	var ph := fmod(time * 1.4, 1.0)
+	draw_rect(Rect2(q + Vector2(1, rad + roundf(ph * 6.0)), Vector2(1, 1 + int(ph < 0.3))), POISON_DARK)
+
+
+## Embers drifting up from at: n of them, rising h px.
+func _embers(at: Vector2, n: int, h: float) -> void:
+	for i in n:
+		var ph := fmod(time * 1.3 + float(i) / n + at.x * 0.013, 1.0)
+		if ph > 0.9:
+			continue
+		var x := at.x + sin(i * 3.1 + time * 2.0) * 2.0
+		draw_rect(Rect2(Vector2(x, at.y - ph * h).round(), Vector2(1, 1)), Color("ffd060").lerp(Color("a94020"), ph))
+
+
+## The blade with a flame on it: fire along its length, or poison on the edge dripping.
+func _coated(a: Vector2, b: Vector2, kind: String) -> void:
+	if kind == "fire":
+		for i in 4:
+			var q := a.lerp(b, 0.3 + 0.2 * i)
+			_flame_at(q, KIND_COL.fire, 2.0 + float(int(time * 10.0 + i) % 2))
+		_embers(a.lerp(b, 0.7), 3, 10.0)
+	else:
+		draw_line(a.lerp(b, 0.25).round(), b.round(), KIND_COL.poison, 1.0)
+		for i in 3:
+			var ph := fmod(time * 1.2 + i * 0.37, 1.0)
+			var q := a.lerp(b, 0.35 + 0.25 * i) + Vector2(0, 1 + ph * 7.0)
+			if ph < 0.85:
+				draw_rect(Rect2(q.round(), Vector2(1, 1 + int(ph < 0.25))), KIND_COL.poison if ph < 0.4 else POISON_DARK)
+
+
+## Burning: flames flicker over the body, embers rise off it.
+func _burning(body: Array) -> void:
+	for i in body.size():
+		var sz := 2.0 + 1.2 * sin(time * 13.0 + i * 1.7)
+		if sz > 1.3:
+			_flame_at(body[i] + Vector2(0, 2), KIND_COL.fire if i % 2 == 0 else Color("ffb040"), roundf(sz))
+	for i in 3:
+		_embers(body[i], 2, 14.0)
+
+
+## Poisoned: bubbles rise off the body and pop, drops fall from it.
+func _poisoned(body: Array) -> void:
+	for i in 6:
+		var ph := fmod(time * 0.8 + i * 0.23, 1.0)
+		var q: Vector2 = body[i % body.size()] + Vector2(sin(i * 5.0 + time * 3.0) * 1.5, -ph * 9.0)
+		if ph < 0.8:
+			draw_rect(Rect2(q.round(), Vector2(1, 1)), KIND_COL.poison if i % 2 == 0 else POISON_LIGHT)
+		elif ph < 0.9:
+			for d in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1)]:
+				draw_rect(Rect2((q + d).round(), Vector2(1, 1)), POISON_LIGHT)
+	for i in 2:
+		var ph := fmod(time * 1.1 + i * 0.5, 1.0)
+		var q: Vector2 = body[1 + i * 3] + Vector2(0, ph * 8.0)
+		draw_rect(Rect2(q.round(), Vector2(1, 2)), POISON_DARK)
+
+
+## Over the head: a mark for each thing on the unit, and a line for how long it has left.
+func _status_marks(u, at: Vector2) -> void:
+	var ks: Array = u.status.keys()
+	for i in ks.size():
+		var k: String = ks[i]
+		var q := (at + Vector2(-2.5 * ks.size() + 5 * i + 1, 0)).round()
+		_status_icon(k, q)
+		var left := float(u.status[k]) / float(Shadow.STATUS[k].steps)
+		draw_rect(Rect2(q + Vector2(-1, 2), Vector2(4, 1)), Color("2a2826"))
+		draw_rect(Rect2(q + Vector2(-1, 2), Vector2(maxf(1, roundf(4 * left)), 1)), KIND_COL[k])
+
+
+func _status_icon(k: String, q: Vector2) -> void:
+	if k == "burn":
+		draw_rect(Rect2(q + Vector2(0, -2), Vector2(2, 3)), Color("c04a1a"))
+		draw_rect(Rect2(q + Vector2(0 + int(time * 8.0) % 2, -4), Vector2(1, 3)), KIND_COL.fire)
+		draw_rect(Rect2(q + Vector2(0, -1), Vector2(1, 1)), Color("ffe08a"))
+	else:
+		draw_rect(Rect2(q + Vector2(0, -4), Vector2(1, 1)), KIND_COL.poison)
+		draw_rect(Rect2(q + Vector2(-1, -3), Vector2(3, 3)), KIND_COL.poison)
+		draw_rect(Rect2(q + Vector2(0, -2), Vector2(1, 1)), POISON_LIGHT)
+
+
+## Summoning from a card: motes gather in the off hand into the flame, or
+## onto the blade (a weapon, lit white as it forms), or round the shield.
+func _summon_fx(u, b: Dictionary, r: Transform2D, o: Dictionary, p: Vector2) -> void:
+	var f := 1.0 - float(b.t) / SUMMON_T
+	var c: Color = b.c
+	var what := String(b.what)
+	if what == "weapon":
+		var bl: Array = sim.blade(u, sim.lerp_pose(u.was_pose, u.pose, t), p, u.face)
+		var a: Vector2 = bl[0]
+		var e: Vector2 = bl[1]
+		for i in 10:
+			var tgt := a.lerp(e, i / 9.0)
+			var off := Vector2(cos(i * 2.4), sin(i * 2.4)) * 14.0 * pow(1.0 - f, 1.5)
+			if f < 0.9:
+				draw_rect(Rect2((tgt + off).round(), Vector2(1, 1)), c)
+		var fill := clampf((f - 0.2) * 1.6, 0.0, 1.0)
+		if fill > 0.0:
+			var wc := Color(1.0, 0.97, 0.85, 1.0 if f < 0.75 else (1.0 - f) / 0.25)
+			draw_line(a.round(), a.lerp(e, fill).round(), wc, 1.0)
+			draw_rect(Rect2(a.lerp(e, fill).round() - Vector2(1, 1), Vector2(2, 2)), wc)
+		return
+	var hand := RigArt.point(u.rig, "off", r, o) + Vector2(0, 1)
+	for i in 10:
+		var ang := TAU * i / 10.0 + f * 5.0
+		var rad := 16.0 * pow(1.0 - f, 1.5) + 1.0
+		if f < 0.92:
+			draw_rect(Rect2((hand + Vector2(cos(ang), sin(ang) * 0.7) * rad).round(), Vector2(1, 1)), c if i % 2 == 0 else c.lightened(0.4))
+	if what == "fire" and f > 0.3 and f <= 0.5:
+		_flame_at(hand, c, roundf(1.0 + 4.0 * (f - 0.3)))
+	elif what == "poison" and f > 0.3 and f <= 0.5:
+		_poison_ball(hand, 1.0)
+	if f > 0.75:
+		var k := (f - 0.75) / 0.25
+		for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, -1), Vector2(0, 1), Vector2(0.7, 0.7), Vector2(-0.7, -0.7), Vector2(0.7, -0.7), Vector2(-0.7, 0.7)]:
+			draw_rect(Rect2((hand + d * (2.0 + 6.0 * k)).round(), Vector2(1, 1)), c.lightened(0.5))
+
+
+## The held flame put on the blade: it runs from the off hand to the hilt and up to the tip.
+func _coat_fx(u, b: Dictionary, r: Transform2D, o: Dictionary, p: Vector2) -> void:
+	var f := 1.0 - float(b.t) / COAT_T
+	var hand := RigArt.point(u.rig, "off", r, o)
+	var bl: Array = sim.blade(u, sim.lerp_pose(u.was_pose, u.pose, t), p, u.face)
+	var a: Vector2 = bl[0]
+	var e: Vector2 = bl[1]
+	var q := hand.lerp(a, minf(1.0, f * 2.5)) if f < 0.4 else a.lerp(e, (f - 0.4) / 0.6)
+	if f > 0.4:
+		draw_line(a.round(), q.round(), b.c, 1.0)
+	if b.what == "fire":
+		_flame_at(q + Vector2(0, 2), b.c, 3.0)
+	else:
+		_poison_ball(q, 1.0)
 
 
 const GHOST := [Color("8a2a1e"), Color("5a1c15"), Color("36110d")]
@@ -476,7 +680,12 @@ func _shots() -> void:
 				draw_rect(Rect2(p.round() - Vector2(1, 1), Vector2(2, 2)), Color("e8f0ff"))
 				draw_line((p - d * 6).round(), p.round(), Color(0.5, 0.7, 1.0, 0.6), 1.0)
 			"fire":
-				_flame_at(p + Vector2(0, 2), Color("ff8a2a"), 4.0)
+				for i in 4:
+					var q := p - d * (3.0 + 3.0 * i) + Vector2(0, sin(time * 20.0 + i) * 1.0)
+					draw_rect(Rect2(q.round(), Vector2(1, 1)), Color("ffd060").lerp(Color("a94020"), i / 3.0))
+				_flame_at(p + Vector2(0, 2), KIND_COL.fire, 4.0)
 			"poison":
-				draw_rect(Rect2(p.round() - Vector2(2, 2), Vector2(4, 4)), Color("6aa03a"))
-				draw_rect(Rect2(p.round() - Vector2(1, 1), Vector2(1, 1)), Color("c8f08a"))
+				for i in 3:
+					var q := p - d * (3.0 + 3.0 * i) + Vector2(0, i)
+					draw_rect(Rect2(q.round(), Vector2(1, 1)), KIND_COL.poison if i == 0 else POISON_DARK)
+				_poison_ball(p, 2.0)

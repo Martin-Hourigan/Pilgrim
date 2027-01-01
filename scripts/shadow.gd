@@ -1137,6 +1137,7 @@ func _lasting() -> void:
 			u.status[k] -= 1
 			if u.status[k] % int(STATUS[k].every) == 0:
 				u.hp -= float(STATUS[k].dmg)
+				events.append({"what": "tick", "at": u.mid(), "kind": k, "dmg": float(STATUS[k].dmg)})
 				if u != hero and u.hp <= 0.0:
 					u.dead = true
 					events.append({"what": "slain", "at": u.mid(), "kind": u.kind})
