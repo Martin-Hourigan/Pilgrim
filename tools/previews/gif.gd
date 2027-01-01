@@ -160,6 +160,17 @@ func _scene_dash() -> void:
 	await run(10)
 
 
+## Mock: the hero as a skeleton, swinging, then dashing.
+func _scene_skel_attack() -> void:
+	s.hero.rig = "res://art/skeleton.rig.json"
+	await _scene_swing()
+
+
+func _scene_skel_dash() -> void:
+	s.hero.rig = "res://art/skeleton.rig.json"
+	await _scene_dash()
+
+
 ## A shield held up, a soldier's blows blocked, then lowered.
 func _scene_block() -> void:
 	s.hero.pos = Vector2(41 * 8, 24 * 8)
