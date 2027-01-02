@@ -170,6 +170,6 @@ MY CALLS:
 - DUCK (C, a button by GUARD): ducks down or stands up, costs no steps (like GUARD). Ducked he's 14 px high (standing 20), his hip 6 px down, bent right over; his swings and shots come from lower. Walking, jumping or dashing stands him up.
 MY CALLS:
 - Archers now aim at his chest (0.8 of his height) instead of his middle, so an arrow loosed at him standing goes over him if he ducks in time. Loosed at him ducked, it hits.
-- The soldier's and knight's cuts still reach him ducked (their sweeps go low). Which blows should pass over a duck is yours to say.
+- DECIDED: DUCK only lowers his hitbox; it isn't a dodge (the dash is). Whatever reaches the lower box still hits.
 - The ducked pose is a first pass.
 - A fully drawn arrow leaves a red line from the bow to where it lands, like a railgun shot: it lingers 0.35 s after it lands (RAIL_T), thick at first, then fades (only fully drawn ones; MY CALL).
