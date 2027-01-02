@@ -217,6 +217,22 @@ func _scene_fx_poison() -> void:
 	await run(6)
 
 
+## BOW summoned: three arrows at a soldier, then the sword's back.
+func _scene_fx_bow() -> void:
+	await _fx_start()
+	s.foes[0].pos.x += 30
+	s.foes[0].was = s.foes[0].pos
+	s.hand = ["bow"]
+	s.play(0)
+	await run(2)
+	await linger(10)
+	for i in 3:
+		s.foes[0].hp = 999
+		s.attack(s.foes[0].mid() + Vector2(0, -4))
+		await run(9)
+	await run(4)
+
+
 ## Weapons from cards: the greatsword, the spear, the shield.
 func _scene_fx_weapons() -> void:
 	await _fx_start()

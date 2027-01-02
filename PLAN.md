@@ -153,3 +153,10 @@ MY CALLS:
 - The card words (edit freely): HEAVY "Your weapon's heavy attack, aimed where you tap." GREATSWORD / SPEAR "A <weapon> in your hand for 5 swings, then back to your sword." SHIELD "A shield on your arm. Guard to block 5 blows." FIRE / POISON "<Fire/Poison> in your off hand. Throw it, or put it on your blade for 3 hits. Burns/Poisons." BOW "Shoot an arrow where you tap." BOLT "Loose a bolt where you tap."
 - Symbols are placeholders drawn by me.
 - Landscape keeps health and stamina atop the left column (the picture runs the full height there).
+
+## BOW CARD SUMMONS A BOW
+BOW is no longer an aimed one-shot: it puts a bow in his hand with 3 arrows. While he holds it, ATTACK draws and shoots where you tap (the arrow as before), the pips count the arrows, and after the 3rd the sword's back.
+MY CALLS:
+- A shot takes 4 steps (as a cast) and costs 10 stamina.
+- HEAVY does nothing while the bow's in hand (the card stays).
+- BOLT is unchanged (an aimed card).

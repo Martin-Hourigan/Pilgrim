@@ -403,7 +403,10 @@ func _update_preview() -> void:
 			var d := signf(at.x - sim.hero.pos.x)
 			view.preview = {"kind": "mark", "pts": [sim.hero.pos + Vector2(d * Shadow.dash_reach(), 0)], "ok": ok and sim.hero.st >= Shadow.HERO.dash.st}
 		"attack":
-			view.preview = {"kind": "strike", "pts": sim.attack_path(at), "ok": ok}
+			if sim.weapon_spec().has("shot"):
+				view.preview = {"kind": "shot", "pts": [sim.shoulder(sim.hero), at], "ok": ok}
+			else:
+				view.preview = {"kind": "strike", "pts": sim.attack_path(at), "ok": ok}
 		"throw":
 			view.preview = {"kind": "shot", "pts": [sim.shoulder(sim.hero), at], "ok": ok}
 		"card":
@@ -724,6 +727,7 @@ const ICONS := {
 	"wait": ["..#######..", "...#...#...", "...#ddd#...", "....#d#....", ".....#.....", "....#.#....", "...#...#...", "...#ddd#...", "..#######..", "...........", "..........."],
 	"throw": ["......f....", ".....fff...", ".....fff...", "....fffff..", "....fffff..", ".....fff...", "...........", "#.#.#......", "...........", "...........", "..........."],
 	"blade": ["........#f.", ".......#ff.", "......#ff..", ".....#ff...", "..#.#ff....", "...##f.....", "...##......", "..#.#......", ".#.........", "...........", "..........."],
+	"bow": ["...##......", ".....#.....", "......#....", "......#..#.", ".......##..", "###########", ".......##..", "......#..#.", "......#....", ".....#.....", "...##......"],
 	"rest": [".....f.....", "....fff....", "....fff....", "...fffff...", "...fffff...", "....fff....", "..d#####d..", ".d#######d.", "...........", "...........", "..........."],
 }
 

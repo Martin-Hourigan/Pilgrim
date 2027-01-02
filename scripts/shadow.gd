@@ -30,7 +30,7 @@ const WEAPONS := {
 	"sword": {"name": "SWORD", "part": "sword", "reach": 15.6, "dmg": 20, "st": 15, "light": ["sword swipe", "sword stab"], "heavy": "sword chop"},
 	"greatsword": {"name": "GREATSWORD", "part": "greatsword", "reach": 25.0, "dmg": 36, "st": 25, "light": ["greatsword chop", "greatsword stab"], "heavy": "greatsword charged", "swings": 5},
 	"spear": {"name": "SPEAR", "part": "spear", "reach": 24.5, "dmg": 24, "st": 15, "light": ["spear stab"], "heavy": "spear lunge", "swings": 5},
-	"bow": {"name": "BOW", "part": "bow", "reach": 2.0, "dmg": 0, "st": 0, "light": [], "heavy": ""},
+	"bow": {"name": "BOW", "part": "bow", "reach": 2.0, "dmg": 0, "st": 10, "light": [], "heavy": "", "swings": 3, "shot": "arrow"},
 }
 
 ## A POSE of the weapon arm: h = the hand, rig px from the shoulder (x ahead,
@@ -124,7 +124,7 @@ const CARDS := {
 	"shield": {"name": "SHIELD", "blocks": 5, "text": "A shield on your arm. Guard to block 5 blows."},
 	"fire": {"name": "FIRE", "flame": "fire", "text": "Fire in your off hand. Throw it, or put it on your blade for 3 hits. Burns."},
 	"poison": {"name": "POISON", "flame": "poison", "text": "Poison in your off hand. Throw it, or put it on your blade for 3 hits. Poisons."},
-	"bow": {"name": "BOW", "aim": true, "shot": "arrow", "text": "Shoot an arrow where you tap."},
+	"bow": {"name": "BOW", "weapon": "bow", "text": "A bow in your hand with 3 arrows. Attack shoots them where you tap, then back to your sword."},
 	"bolt": {"name": "BOLT", "aim": true, "shot": "bolt", "text": "Loose a bolt where you tap."},
 }
 const DECK := ["heavy", "heavy", "heavy", "greatsword", "spear", "shield", "fire", "poison", "bow", "bolt"]
@@ -416,6 +416,17 @@ func attack(at: Vector2, heavy := false) -> bool:
 	var spec := weapon_spec()
 	if hero.st <= 0.0:
 		return false
+	if spec.has("shot"):
+		# a bow: ATTACK draws and shoots (HEAVY has nothing with it)
+		if heavy:
+			return false
+		var ab := aim_to(hero, at)
+		if ab[1]:
+			hero.face = -hero.face
+		hero.cur = {"k": "draw", "s": -1 if ab[1] else 0, "n": CAST, "aim": clampf(float(ab[0]), -80.0, 80.0), "shot": spec.shot}
+		hero.st -= float(spec.st)
+		guard = false
+		return true
 	var am := aim_to(hero, at)
 	var turn := 1 if am[1] else 0
 	if am[1]:
@@ -727,11 +738,19 @@ func _act(u: Unit) -> void:
 			if c.s >= c.n:
 				_shoot(u, String(c.shot), float(c.aim))
 				u.cur = {"k": "wait", "s": 0, "n": 2}
-		"draw":  # (an archer drawing)
+		"draw":  # (an archer drawing, or him with a bow)
 			u.pose = aimed_pose(float(c.aim), 7.4)
 			if c.s >= c.n:
-				_shoot(u, "foe arrow", float(c.aim))
-				u.cur = {"k": "wait", "s": 0, "n": int(FOES[u.kind].rec)}
+				_shoot(u, String(c.get("shot", "foe arrow")), float(c.aim))
+				if u == hero:
+					u.cur = {"k": "wait", "s": 0, "n": 2}
+					swings -= 1
+					if swings <= 0:
+						weapon = "sword"
+						combo = -1
+						events.append({"what": "weapon gone"})
+				else:
+					u.cur = {"k": "wait", "s": 0, "n": int(FOES[u.kind].rec)}
 		"walk":
 			u.cur = {}
 
@@ -1150,7 +1169,7 @@ func _lasting() -> void:
 
 func _stamina() -> void:
 	var k := String(hero.cur.get("k", ""))
-	if k in ["swing", "dash", "cast"]:
+	if k in ["swing", "dash", "cast", "draw"]:
 		return
 	hero.st = minf(HERO.stamina, hero.st + (HERO.guard_back if guard else HERO.back))
 

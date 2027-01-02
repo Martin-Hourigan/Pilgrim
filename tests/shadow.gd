@@ -244,6 +244,14 @@ func _cards() -> void:
 	check(s.use_aimed(0, s.foes[0].mid()) and s.hero.cur.heavy, "HEAVY swings")
 	calm(s, 20)
 	check(s.used[-1] == "heavy", "the card's used")
+	check(s.play(0) and s.weapon == "bow" and s.swings == 3, "BOW in hand, 3 arrows")
+	calm(s, 3)
+	var drawn := 0
+	for i in 3:
+		if s.attack(s.foes[0].mid()) and s.hero.cur.k == "draw":
+			drawn += 1
+		calm(s, 8)
+	check(drawn == 3 and s.weapon == "sword", "ATTACK shoots: 3 arrows, then the sword's back", "%d %s" % [drawn, s.weapon])
 
 
 func _rest() -> void:
