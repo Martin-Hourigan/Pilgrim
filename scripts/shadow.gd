@@ -139,7 +139,7 @@ const DUCK_DROP := 6.0  # px his hip comes down ducked
 const COAT := 3  # hits a flame on the blade lasts
 ## Shots: px a step, falling a step, damage, burn/poison.
 const SHOTS := {
-	"arrow": {"speed": 9.0, "drop": 0.12, "dmg": 40},
+	"arrow": {"speed": 18.0, "drop": 0.12, "dmg": 40},
 	"bolt": {"speed": 7.0, "drop": 0.0, "dmg": 28},
 	"fire": {"speed": 5.5, "drop": 0.3, "dmg": 18, "status": "burn"},
 	"poison": {"speed": 5.5, "drop": 0.3, "dmg": 8, "status": "poison"},

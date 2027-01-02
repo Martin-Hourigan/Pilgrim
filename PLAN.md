@@ -166,7 +166,7 @@ MY CALLS:
 - BOLT is unchanged (an aimed card).
 
 ## ARROW SPEED BY DRAW; DUCK
-- The hero's arrows fly faster the further drawn: let go at once half speed (BOW_SLOWEST), fully drawn full speed (as before, 9 px a step).
+- The hero's arrows fly faster the further drawn: let go at once half speed (BOW_SLOWEST), fully drawn full speed (18 px a step, doubled).
 - DUCK (C, a button by GUARD): ducks down or stands up, costs no steps (like GUARD). Ducked he's 14 px high (standing 20), his hip 6 px down, bent right over; his swings and shots come from lower. Walking, jumping or dashing stands him up.
 MY CALLS:
 - Archers now aim at his chest (0.8 of his height) instead of his middle, so an arrow loosed at him standing goes over him if he ducks in time. Loosed at him ducked, it hits.
