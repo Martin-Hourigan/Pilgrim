@@ -53,6 +53,7 @@ var screen: TextureRect
 var acc := 0.0
 var wanted := Callable()
 var wanted_t := 0.0
+var symbols := true  # SETTINGS' BUTTONS: square symbol buttons in a grid (else a list of words)
 var tool := "move"  # the picked command: move, jump, dash, attack, throw, card
 var picked := -1  # the aimed card, when tool is "card"
 var aim := Vector2.INF  # (phone) where the first tap aimed, in the world
@@ -518,6 +519,11 @@ func command_rect(i: int) -> Rect2:
 	var c: Rect2 = columns()[0]
 	var g := u(4)
 	var top := c.position.y + (u(16) if landscape() else 0.0)
+	if not symbols:
+		var h := u(25)
+		if not landscape():
+			h = minf(u(25), (c.size.y - u(30)) / 10.0 - g)
+		return Rect2(Vector2(c.position.x, top + i * (h + g)), Vector2(c.size.x, h))
 	var side := floorf((c.size.x - g * (GRID - 1)) / GRID)
 	side = minf(side, (c.size.y - (top - c.position.y) - u(30)) / 4.0 - g)
 	return Rect2(Vector2(c.position.x + (i % GRID) * (side + g), top + (i / GRID) * (side + g)), Vector2(side, side))
@@ -621,7 +627,10 @@ func _game_page() -> void:
 	for i in cmds.size():
 		var c: Array = cmds[i]
 		var r := command_rect(i)
-		_icon_button(r, c)
+		if symbols:
+			_icon_button(r, c)
+		else:
+			_button(r, (c[1] + " " if show_keys() else "") + c[2], c[5], c[4], 11, c[3])
 		match c[0]:
 			"attack":
 				_pips(r, sim.swings, GOLD)
@@ -655,8 +664,14 @@ func _game_page() -> void:
 			_text(Vector2(0, vs().y * 0.52), "tap to rise at the fire", 12, DIM, HORIZONTAL_ALIGNMENT_CENTER, vs().x)
 
 
-## Small squares along a button's bottom: how many left.
+## Small squares along a button's bottom (words: its right edge): how many left.
 func _pips(r: Rect2, n: int, c: Color) -> void:
+	if not symbols:
+		# (words: along the right edge)
+		var s4 := u(4)
+		for j in mini(n, 8):
+			ui.draw_rect(Rect2(Vector2(r.end.x - u(8) - j * (s4 + u(2)) - s4, r.get_center().y - s4 / 2.0), Vector2(s4, s4)), c)
+		return
 	var sz := maxf(2.0, floorf(u(3)))
 	var gap := maxf(1.0, floorf(u(1.5)))
 	var m := mini(n, 8)
@@ -806,7 +821,7 @@ func _settings_page() -> void:
 	buttons.clear()
 	ui.draw_rect(Rect2(Vector2.ZERO, vs()), Color(0, 0, 0, 0.6))
 	var s := safe()
-	var r := Rect2(s.get_center() - Vector2(u(160), u(115)), Vector2(u(320), u(230)))
+	var r := Rect2(s.get_center() - Vector2(u(160), u(150)), Vector2(u(320), u(300)))
 	_panel(r)
 	_text(r.position + Vector2(u(14), u(14)), "Screen", 15, DIM)
 	for i in 3:
@@ -816,12 +831,19 @@ func _settings_page() -> void:
 			orient = o
 			_turn()
 			_save(), orient == o, 12)
-	_button(Rect2(r.position + Vector2(u(14), u(98)), Vector2(u(292), u(42))), updater.label(), updater.tap, updater.state in ["new", "ready"], 14)
+	_text(r.position + Vector2(u(14), u(88)), "Buttons", 15, DIM)
+	for i in 2:
+		var b := Rect2(r.position + Vector2(u(14) + i * u(148), u(112)), Vector2(u(144), u(42)))
+		var sy := i == 0
+		_button(b, "Symbols" if sy else "Words", func():
+			symbols = sy
+			_save(), symbols == sy, 12)
+	_button(Rect2(r.position + Vector2(u(14), u(168)), Vector2(u(292), u(42))), updater.label(), updater.tap, updater.state in ["new", "ready"], 14)
 	if mode == "game":
-		_button(Rect2(r.position + Vector2(u(14), u(172)), Vector2(u(140), u(44))), "Main Menu", quit_game, false, 14)
-		_button(Rect2(r.position + Vector2(u(166), u(172)), Vector2(u(140), u(44))), "Carry On", func(): settings = false, true, 14)
+		_button(Rect2(r.position + Vector2(u(14), u(242)), Vector2(u(140), u(44))), "Main Menu", quit_game, false, 14)
+		_button(Rect2(r.position + Vector2(u(166), u(242)), Vector2(u(140), u(44))), "Carry On", func(): settings = false, true, 14)
 	else:
-		_button(Rect2(r.position + Vector2(u(14), u(172)), Vector2(u(292), u(44))), "Done", func(): settings = false, true, 16)
+		_button(Rect2(r.position + Vector2(u(14), u(242)), Vector2(u(292), u(44))), "Done", func(): settings = false, true, 16)
 
 
 func _save() -> void:
@@ -829,12 +851,15 @@ func _save() -> void:
 		return
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"orient": orient}))
+		f.store_string(JSON.stringify({"orient": orient, "symbols": symbols}))
 
 
 func _load() -> void:
 	if not keep or not FileAccess.file_exists(SAVE):
 		return
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
-	if typeof(d) == TYPE_DICTIONARY and d.get("orient", "") in ORIENTS:
+	if typeof(d) != TYPE_DICTIONARY:
+		return
+	if d.get("orient", "") in ORIENTS:
 		orient = d.orient
+	symbols = bool(d.get("symbols", true))

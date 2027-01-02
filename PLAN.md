@@ -144,7 +144,7 @@ MY CALLS:
 - Thrown fire leaves an ember trail; thrown poison a drip trail.
 
 ## MORE PACK-HERO: SYMBOL GRID, CARD TEXT, BARS ON TOP
-- Commands are square buttons in a grid, 3 across, a pixel symbol each (boot MOVE, arrow JUMP, chevrons DASH, your weapon ATTACK, shield GUARD, flask FLASK, hourglass WAIT, flame THROW, flamed sword BLADE, fire REST). Pips along the bottom (swings, flasks, blocks). Key letter in the corner, not on a phone.
+- SETTINGS BUTTONS: Symbols (default) or Words (the old list). Symbols: commands are square buttons in a grid, 3 across, a pixel symbol each (boot MOVE, arrow JUMP, chevrons DASH, your weapon ATTACK, shield GUARD, flask FLASK, hourglass WAIT, flame THROW, flamed sword BLADE, fire REST). Pips along the bottom (swings, flasks, blocks). Key letter in the corner, not on a phone.
 - Portrait: health and stamina over the picture, full width.
 - Card number keys hidden on a phone too.
 - The picked card opens out with what it does written under it, as Pack-hero's does.

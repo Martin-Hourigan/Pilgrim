@@ -267,6 +267,13 @@ func _screen() -> void:
 	g.play()
 	await frames(3)
 	check(g.mode == "game" and g.sim != null, "PLAY")
+	var sq: Rect2 = g.command_rect(0)
+	check(g.symbols and is_equal_approx(sq.size.x, sq.size.y), "symbol buttons: square", str(sq))
+	g.symbols = false
+	await frames(2)
+	var wr: Rect2 = g.command_rect(0)
+	check(wr.size.x > wr.size.y * 2.0 and g.command_rect(1).position.y > wr.position.y, "word buttons: a list", str(wr))
+	g.symbols = true
 	var x: float = g.sim.hero.pos.x
 	var f: Array = g.fit()
 	var t := InputEventScreenTouch.new()
