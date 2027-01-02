@@ -100,7 +100,14 @@ func _ready() -> void:
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(ui)
 	ui.draw.connect(_paint)
-	font = load("res://fonts/EagleLake-Regular.ttf")
+	# the font unsmoothed, drawn small and scaled up whole (chunky, as the game)
+	var ff := (load("res://fonts/EagleLake-Regular.ttf") as FontFile).duplicate() as FontFile
+	ff.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	ff.hinting = TextServer.HINTING_NONE
+	ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	ff.generate_mipmaps = false
+	font = ff
+	ui.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	updater = Updater.new()
 	add_child(updater)
 	if "--play" in OS.get_cmdline_args():
@@ -558,7 +565,7 @@ func card_text(i: int) -> Array:
 	var line := ""
 	for word in String(Shadow.CARDS[sim.hand[i]].get("text", "")).split(" "):
 		var more: String = word if line == "" else line + " " + word
-		if line != "" and font.get_string_size(more, HORIZONTAL_ALIGNMENT_LEFT, -1, int(u(9))).x > w:
+		if line != "" and text_w(more, 9) > w:
 			out.append(line)
 			line = word
 		else:
@@ -580,8 +587,23 @@ func _paint() -> void:
 		_settings_page()
 
 
+## Text's pixels: half a game pixel (whole screen pixels, at least 1).
+func text_px() -> int:
+	return maxi(1, int((fit()[1] as int + 1) / 2))
+
+
+## Text drawn at text_px(): small, unsmoothed, scaled up whole.
 func _text(p: Vector2, t: String, size: float, c := INK, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
-	ui.draw_string(font, (p + Vector2(0, u(size) * 0.8)).round(), t, align, w, int(u(size)), c)
+	var k := float(text_px())
+	var fs := maxi(4, roundi(u(size) / k))
+	ui.draw_set_transform((p + Vector2(0, fs * k * 0.8)).round(), 0.0, Vector2(k, k))
+	ui.draw_string(font, Vector2.ZERO, t, align, w / k if w > 0 else -1.0, fs, c)
+	ui.draw_set_transform(Vector2.ZERO)
+
+
+func text_w(t: String, size: float) -> float:
+	var k := float(text_px())
+	return font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(4, roundi(u(size) / k))).x * k
 
 
 func _panel(r: Rect2, edge := EDGE, fill := PANEL) -> void:

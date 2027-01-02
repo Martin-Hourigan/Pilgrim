@@ -182,3 +182,7 @@ MY CALLS:
 - Stairs are 45 degrees, / and \ in the map (: is rock behind them, not solid). You just walk up and down them (no up press), soldiers too; you can jump onto them and land on them, and jump off them.
 - Drawn as two 4 px steps a square.
 - MOVE's preview follows the way he'd walk: along the ground, up or down stairs, off an edge, to the point you pick.
+
+## PIXEL FONT (as Pack-hero)
+- The text's font (Eagle Lake) is drawn unsmoothed at half a game pixel and scaled up whole, so it's chunky like the game.
+MY CALLS: kept Eagle Lake (Pack-hero's default is Metamorphous, with a font choice in SETTINGS; not copied yet).
