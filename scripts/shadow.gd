@@ -131,7 +131,8 @@ const DECK := ["heavy", "heavy", "heavy", "greatsword", "spear", "shield", "fire
 const HAND_MAX := 5
 const DEAL := 3
 const CAST := 4  # steps to loose a shot or throw a flame
-const BOW_DRAW := 7  # steps to draw the bow right back and loose
+const BOW_DRAW := 14  # steps to draw the bow right back (held longer it stays drawn)
+const BOW_LEAST := 0.25  # an arrow loosed at once does this much of its damage; fully drawn, all of it
 const COAT := 3  # hits a flame on the blade lasts
 ## Shots: px a step, falling a step, damage, burn/poison.
 const SHOTS := {
@@ -424,7 +425,7 @@ func attack(at: Vector2, heavy := false) -> bool:
 		var ab := aim_to(hero, at)
 		if ab[1]:
 			hero.face = -hero.face
-		hero.cur = {"k": "draw", "s": -1 if ab[1] else 0, "n": BOW_DRAW, "aim": clampf(float(ab[0]), -80.0, 80.0), "shot": spec.shot}
+		hero.cur = {"k": "draw", "s": -1 if ab[1] else 0, "n": BOW_DRAW, "aim": clampf(float(ab[0]), -80.0, 80.0), "shot": spec.shot, "held": true}
 		hero.st -= float(spec.st)
 		guard = false
 		return true
@@ -554,6 +555,15 @@ func attack_path(at: Vector2, heavy := false) -> Array:
 	hero.st = keep[5]
 	events.resize(keep[6])
 	return pts
+
+
+## Lets the drawn bow go: the arrow flies on the next step, as strong as it was drawn.
+func let_go() -> bool:
+	if hero.cur.get("k", "") != "draw" or not hero.cur.get("held", false):
+		return false
+	hero.cur["held"] = false
+	hero.cur["let"] = maxi(0, int(hero.cur.s))
+	return true
 
 
 ## Falls through the ledge he's standing on.
@@ -739,10 +749,14 @@ func _act(u: Unit) -> void:
 			if c.s >= c.n:
 				_shoot(u, String(c.shot), float(c.aim))
 				u.cur = {"k": "wait", "s": 0, "n": 2}
-		"draw":  # (an archer drawing, or him with a bow)
+		"draw":  # (an archer drawing, or him with a bow: drawn as long as it's held)
 			u.pose = aimed_pose(float(c.aim), 7.4)
-			if c.s >= c.n:
-				_shoot(u, String(c.get("shot", "foe arrow")), float(c.aim))
+			if c.get("held", false):
+				if c.s > c.n:
+					c.s = c.n  # (fully drawn: held there)
+			elif c.s >= c.n or c.has("let"):
+				var f := clampf(float(c.get("let", c.s)) / float(c.n), 0.0, 1.0)
+				_shoot(u, String(c.get("shot", "foe arrow")), float(c.aim), lerpf(BOW_LEAST, 1.0, f) if u == hero else 1.0)
 				if u == hero:
 					u.cur = {"k": "wait", "s": 0, "n": 2}
 					swings -= 1
@@ -987,7 +1001,10 @@ func look(u: Unit, p: Dictionary = {}) -> Dictionary:
 func draw_k(u: Unit, t := 1.0) -> float:
 	if u.cur.get("k", "") != "draw":
 		return 0.0
-	var f := clampf((float(u.cur.s) - 1.0 + t) / maxf(1.0, float(u.cur.n) * 0.75), 0.0, 1.0)
+	var s := float(u.cur.s) - 1.0 + t
+	if u.cur.get("held", false) or u.cur.has("let"):
+		s = minf(s, float(u.cur.get("let", u.cur.n)))  # (held at full; or let go where it was)
+	var f := clampf(s / maxf(1.0, float(u.cur.n)), 0.0, 1.0)
 	return smoothstep(0.0, 1.0, f)
 
 
@@ -1124,12 +1141,12 @@ func _hurt_hero(u, dmg: float) -> void:
 
 # ── Shots ────────────────────────────────────────────────────────────────────
 
-func _shoot(u: Unit, kind: String, aim: float) -> void:
+func _shoot(u: Unit, kind: String, aim: float, power := 1.0) -> void:
 	var spec: Dictionary = SHOTS[kind]
 	var dir := Vector2(cos(deg_to_rad(aim)) * u.face, sin(deg_to_rad(aim)))
 	var from := shoulder(u) + dir * 8.0 * u.scale
 	shots.append({"kind": kind, "pos": from, "was": from, "vel": dir * float(spec.speed), "hero": u == hero,
-		"dmg": float(spec.dmg), "status": spec.get("status", "")})
+		"dmg": float(spec.dmg) * power, "status": spec.get("status", "")})
 	if u == hero and kind in ["fire", "poison"]:
 		flame = ""
 	events.append({"what": "shot", "kind": kind})

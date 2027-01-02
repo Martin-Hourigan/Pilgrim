@@ -250,8 +250,28 @@ func _cards() -> void:
 	for i in 3:
 		if s.attack(s.foes[0].mid()) and s.hero.cur.k == "draw":
 			drawn += 1
-		calm(s, Shadow.BOW_DRAW + 3)
+		calm(s, 3 if i == 0 else Shadow.BOW_DRAW + 4)
+		check(s.hero.cur.get("k", "") == "draw", "held: still drawn")
+		s.let_go()
+		calm(s, 4)
 	check(drawn == 3 and s.weapon == "sword", "ATTACK shoots: 3 arrows, then the sword's back", "%d %s" % [drawn, s.weapon])
+	var weak: float = Shadow.SHOTS.arrow.dmg * Shadow.BOW_LEAST
+	var t := game([])
+	t.hand = ["bow"]
+	t.play(0)
+	calm(t, 3)
+	t.attack(t.hero.pos + Vector2(100, -10))
+	t.let_go()
+	calm(t, 1)
+	var quick: float = t.shots[0].dmg if not t.shots.is_empty() else -1.0
+	calm(t, 6)
+	t.shots.clear()
+	t.attack(t.hero.pos + Vector2(100, -10))
+	calm(t, Shadow.BOW_DRAW + 2)
+	t.let_go()
+	calm(t, 1)
+	var full: float = t.shots[0].dmg if not t.shots.is_empty() else -1.0
+	check(quick > 0.0 and quick < weak * 1.5 and is_equal_approx(full, Shadow.SHOTS.arrow.dmg), "held longer, more damage", "%s %s" % [quick, full])
 
 
 func _rest() -> void:

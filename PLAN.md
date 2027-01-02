@@ -157,7 +157,10 @@ MY CALLS:
 ## BOW CARD SUMMONS A BOW
 BOW is no longer an aimed one-shot: it puts a bow in his hand with 3 arrows. While he holds it, ATTACK draws and shoots where you tap (the arrow as before), the pips count the arrows, and after the 3rd the sword's back.
 MY CALLS:
-- A shot takes 7 steps (BOW_DRAW): the string is drawn back over the first 3/4 and held at full draw, then loosed. Costs 10 stamina.
+- The draw is held: press (tap) where to shoot and keep the finger / button down; steps go by while it's drawn; let go to loose. Fully drawn takes 14 steps (BOW_DRAW); held past that it stays drawn. Costs 10 stamina.
+- Damage by how far drawn: let go at once 25% (BOW_LEAST) up to all of it fully drawn (the arrow's 40).
+- He braces while drawing: feet apart, front knee a little bent (archers too).
+- The aim is where you pressed; it doesn't follow the finger while held.
 - Drawn: the string runs from both ends of the bow to the drawing hand, the arrow lies on it, the limbs bend further. The archer draws the same way.
 - HEAVY does nothing while the bow's in hand (the card stays).
 - BOLT is unchanged (an aimed card).

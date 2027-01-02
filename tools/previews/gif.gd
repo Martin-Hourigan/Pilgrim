@@ -217,7 +217,7 @@ func _scene_fx_poison() -> void:
 	await run(6)
 
 
-## BOW summoned: three arrows at a soldier, then the sword's back.
+## BOW summoned: three arrows at a soldier, held longer each time, then the sword's back.
 func _scene_fx_bow() -> void:
 	await _fx_start()
 	s.foes[0].pos.x += 30
@@ -226,10 +226,16 @@ func _scene_fx_bow() -> void:
 	s.play(0)
 	await run(2)
 	await linger(10)
-	for i in 3:
+	for held in [2, 7, 18]:  # let go quickly, half drawn, fully drawn and held
 		s.foes[0].hp = 999
 		s.attack(s.foes[0].mid() + Vector2(0, -4))
-		await run(12)
+		for i in held:
+			s.foes[0].cur = {"k": "wait", "s": 0, "n": 9999}  # (he stands and takes it)
+			await run(1)
+		s.let_go()
+		for i in 8:
+			s.foes[0].cur = {"k": "wait", "s": 0, "n": 9999}
+			await run(1)
 	await run(4)
 
 

@@ -427,6 +427,9 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and mode == "game" and sim != null:
 		hover = to_world(e.position) if on_view(e.position) and not OS.has_feature("mobile") else Vector2.INF
 		return
+	if e is InputEventScreenTouch and not e.pressed and mode == "game" and sim != null:
+		sim.let_go()  # (a drawn bow: the finger's up, it flies)
+		return
 	if not e is InputEventScreenTouch or not e.pressed:
 		return
 	for i in range(buttons.size() - 1, -1, -1):

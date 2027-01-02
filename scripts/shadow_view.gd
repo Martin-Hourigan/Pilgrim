@@ -369,6 +369,13 @@ func _unit(u) -> void:
 		var st := _swing_stance(u.cur, float(u.cur.s) - 1.0 + t)
 		for k in st:
 			rot[k] = float(rot.get(k, 0.0)) + float(st[k]) if k == "torso" else st[k]
+	if grounded and u.cur.get("k", "") == "draw":
+		# braced to shoot: feet apart, front knee a little bent
+		var b := smoothstep(0.0, 1.0, clampf((float(u.cur.s) - 1.0 + t) / 2.0, 0.0, 1.0))
+		rot["thigh_f"] = lerpf(float(rot.get("thigh_f", 0.0)), deg_to_rad(-28), b)
+		rot["shin_f"] = lerpf(float(rot.get("shin_f", 0.0)), deg_to_rad(14), b)
+		rot["thigh_b"] = lerpf(float(rot.get("thigh_b", 0.0)), deg_to_rad(24), b)
+		rot["shin_b"] = lerpf(float(rot.get("shin_b", 0.0)), deg_to_rad(4), b)
 	if u.cur.get("k", "") == "dash":
 		# low slide: front leg reaching, back knee down, leaning in
 		rot["thigh_f"] = deg_to_rad(-50)
