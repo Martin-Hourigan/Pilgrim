@@ -133,6 +133,9 @@ const DEAL := 3
 const CAST := 4  # steps to loose a shot or throw a flame
 const BOW_DRAW := 14  # steps to draw the bow right back (held longer it stays drawn)
 const BOW_LEAST := 0.25  # an arrow loosed at once does this much of its damage; fully drawn, all of it
+const BOW_SLOWEST := 0.5  # and flies this fast (of the arrow's speed); fully drawn, full speed
+const DUCK_H := 14.0  # his height ducked (standing: HERO.h)
+const DUCK_DROP := 6.0  # px his hip comes down ducked
 const COAT := 3  # hits a flame on the blade lasts
 ## Shots: px a step, falling a step, damage, burn/poison.
 const SHOTS := {
@@ -198,6 +201,7 @@ var foes: Array = []
 var shots: Array = []  # {kind, pos, was, vel, hero (bool), dmg, status}
 var step_n := 0
 var hold := 0  # -1 / 0 / 1: walk held this step
+var duck := false  # ducked down: lower, so high blows and arrows pass over
 var guard := false
 var flasks := 3
 var weapon := "sword"
@@ -300,6 +304,7 @@ func rest() -> void:
 	hero.was_pose = hero.pose
 	combo = -1
 	guard = false
+	set_duck(false)
 	flasks = HERO.flasks
 	weapon = "sword"
 	swings = 0
@@ -399,7 +404,7 @@ func weapon_spec() -> Dictionary:
 
 ## The shoulder, in the world (where aims are measured from).
 func shoulder(u: Unit) -> Vector2:
-	return u.pos + Vector2(-0.4 * u.face, -10.2 - 6.8) * u.scale
+	return u.pos + Vector2(-0.4 * u.face, -10.2 - 6.8 + (DUCK_DROP if u == hero and duck else 0.0)) * u.scale
 
 
 ## The aim (degrees, minus up) toward a point, and whether it's behind.
@@ -497,6 +502,7 @@ func jump(at := Vector2.INF) -> bool:
 		return true
 	if hero.st < HERO.jump_st:
 		return false
+	set_duck(false)
 	hero.st -= HERO.jump_st
 	hero.vel = Vector2(vx, HERO.jump)
 	if vx != 0.0:
@@ -585,6 +591,7 @@ func dash(dir: int) -> bool:
 	if not idle() or hero.st < HERO.dash.st:
 		return false
 	hero.st -= HERO.dash.st
+	set_duck(false)
 	hero.cur = {"k": "dash", "s": 0, "n": HERO.dash.steps, "dir": dir if dir != 0 else -hero.face}
 	guard = false
 	events.append({"what": "dash"})
@@ -605,6 +612,17 @@ func wait() -> bool:
 		return false
 	hero.cur = {"k": "wait", "s": 0, "n": 1}
 	return true
+
+
+## Ducks down, or stands up (no steps, like GUARD). Walking, jumping or dashing stands him up.
+func toggle_duck() -> void:
+	if hero.alive() and not hero.air:
+		set_duck(not duck)
+
+
+func set_duck(on: bool) -> void:
+	duck = on
+	hero.h = DUCK_H if on else float(HERO.h)
 
 
 func toggle_guard() -> void:
@@ -682,6 +700,8 @@ func step() -> void:
 		s.was = s.pos
 	# the hero
 	if hero.cur.is_empty() and hero.hurt == 0 and hold != 0 and not hero.air:
+		if duck:
+			set_duck(false)
 		hero.face = hold
 		_move_x(hero, hold * HERO.walk)
 		hero.walked += HERO.walk
@@ -756,7 +776,10 @@ func _act(u: Unit) -> void:
 					c.s = c.n  # (fully drawn: held there)
 			elif c.s >= c.n or c.has("let"):
 				var f := clampf(float(c.get("let", c.s)) / float(c.n), 0.0, 1.0)
-				_shoot(u, String(c.get("shot", "foe arrow")), float(c.aim), lerpf(BOW_LEAST, 1.0, f) if u == hero else 1.0)
+				if u == hero:
+					_shoot(u, String(c.get("shot", "foe arrow")), float(c.aim), lerpf(BOW_LEAST, 1.0, f), lerpf(BOW_SLOWEST, 1.0, f))
+				else:
+					_shoot(u, String(c.get("shot", "foe arrow")), float(c.aim))
 				if u == hero:
 					u.cur = {"k": "wait", "s": 0, "n": 2}
 					swings -= 1
@@ -1024,6 +1047,8 @@ func _reach(h: Vector2, low: bool) -> Array:
 func root(u: Unit, at: Vector2 = Vector2.INF, face := 0) -> Transform2D:
 	var p := u.pos if at == Vector2.INF else at
 	var f := u.face if face == 0 else face
+	if u == hero and duck:
+		p += Vector2(0, DUCK_DROP)
 	return Transform2D(0.0, Vector2(f * u.scale, u.scale), 0.0, p)
 
 
@@ -1141,11 +1166,11 @@ func _hurt_hero(u, dmg: float) -> void:
 
 # ── Shots ────────────────────────────────────────────────────────────────────
 
-func _shoot(u: Unit, kind: String, aim: float, power := 1.0) -> void:
+func _shoot(u: Unit, kind: String, aim: float, power := 1.0, speed := 1.0) -> void:
 	var spec: Dictionary = SHOTS[kind]
 	var dir := Vector2(cos(deg_to_rad(aim)) * u.face, sin(deg_to_rad(aim)))
 	var from := shoulder(u) + dir * 8.0 * u.scale
-	shots.append({"kind": kind, "pos": from, "was": from, "vel": dir * float(spec.speed), "hero": u == hero,
+	shots.append({"kind": kind, "pos": from, "was": from, "vel": dir * float(spec.speed) * speed, "hero": u == hero,
 		"dmg": float(spec.dmg) * power, "status": spec.get("status", "")})
 	if u == hero and kind in ["fire", "poison"]:
 		flame = ""
@@ -1242,7 +1267,7 @@ func _think(f: Unit) -> void:
 				_walk(f, float(d.walk))
 		"archer":
 			if clear(shoulder(f), hero.mid()) and absf(dx) < float(d.see):
-				f.cur = {"k": "draw", "s": 0, "n": int(d.draw), "aim": clampf(aim_to(f, hero.mid())[0], -80.0, 80.0)}
+				f.cur = {"k": "draw", "s": 0, "n": int(d.draw), "aim": clampf(aim_to(f, hero.pos - Vector2(0, hero.h * 0.8))[0], -80.0, 80.0)}
 		"boss":
 			if absf(dx) <= float(d.near) and absf(dy) < 40.0:
 				var names: Array = d.moves.keys()

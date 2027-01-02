@@ -383,7 +383,16 @@ func _unit(u) -> void:
 		rot["thigh_b"] = deg_to_rad(35)
 		rot["shin_b"] = deg_to_rad(75)
 		rot["torso"] = float(rot.get("torso", 0.0)) + 0.3
-	if grounded:
+	var ducked: bool = u == sim.hero and sim.duck and grounded and u.cur.get("k", "") != "dash"
+	if ducked:
+		# ducked: the front knee right up, the back knee down (the body's lowered by sim.root)
+		rot["thigh_f"] = deg_to_rad(-75)
+		rot["shin_f"] = deg_to_rad(130)
+		rot["thigh_b"] = deg_to_rad(-20)
+		rot["shin_b"] = deg_to_rad(120)
+		rot["torso"] = float(rot.get("torso", 0.0)) + 0.8  # (bent right over: his head down under what flies over)
+		rot["head"] = float(rot.get("head", 0.0)) - 0.3
+	if grounded and not ducked:
 		# the hip comes down until the lower foot is on the ground
 		p.y += roundf(_hip_drop(rot) * u.scale)
 	var c: Dictionary = u.cur

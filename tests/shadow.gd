@@ -264,6 +264,7 @@ func _cards() -> void:
 	t.let_go()
 	calm(t, 1)
 	var quick: float = t.shots[0].dmg if not t.shots.is_empty() else -1.0
+	var qv: float = (t.shots[0].vel as Vector2).length() if not t.shots.is_empty() else 0.0
 	calm(t, 6)
 	t.shots.clear()
 	t.attack(t.hero.pos + Vector2(100, -10))
@@ -271,7 +272,43 @@ func _cards() -> void:
 	t.let_go()
 	calm(t, 1)
 	var full: float = t.shots[0].dmg if not t.shots.is_empty() else -1.0
+	var fv: float = (t.shots[0].vel as Vector2).length() if not t.shots.is_empty() else 0.0
 	check(quick > 0.0 and quick < weak * 1.5 and is_equal_approx(full, Shadow.SHOTS.arrow.dmg), "held longer, more damage", "%s %s" % [quick, full])
+	check(qv > 0.0 and fv > qv * 1.5, "held longer, faster", "%s %s" % [qv, fv])
+	# ducking: lower, the blade from lower, stands up to walk
+	var d := game([])
+	var h0: float = d.hero.box().size.y
+	var sh0: Vector2 = d.shoulder(d.hero)
+	d.toggle_duck()
+	check(d.duck and d.hero.box().size.y < h0 and d.shoulder(d.hero).y > sh0.y, "ducked: lower", str(d.hero.box()))
+	d.hold = 1
+	d.step()
+	d.hold = 0
+	check(not d.duck and d.hero.box().size.y == h0, "walking stands him up")
+	# an arrow loosed at him standing flies over him ducked
+	var a := Shadow.new(1)
+	var ar = null
+	for f in a.foes:
+		if f.kind == "archer":
+			ar = f
+	a.foes = [ar]
+	a.hero.pos = Vector2(66 * 8, 24 * 8)
+	a.hero.was = a.hero.pos
+	ar.pos = a.hero.pos + Vector2(100, 0)
+	ar.was = ar.pos
+	ar.face = -1
+	ar.aware = true
+	var over := false
+	for i in 40:
+		a.step()
+		if String(ar.cur.get("k", "")) == "draw" and int(ar.cur.s) >= 3:
+			a.set_duck(true)
+		for sh in a.shots:
+			if sh.pos.x < a.hero.pos.x - 6.0:
+				over = true
+		if over or a.hero.hp < a.hero.most:
+			break
+	check(over and a.hero.hp == a.hero.most, "ducked: the arrow goes over")
 
 
 func _rest() -> void:

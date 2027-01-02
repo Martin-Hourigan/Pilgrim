@@ -164,3 +164,11 @@ MY CALLS:
 - Drawn: the string runs from both ends of the bow to the drawing hand, the arrow lies on it, the limbs bend further. The archer draws the same way.
 - HEAVY does nothing while the bow's in hand (the card stays).
 - BOLT is unchanged (an aimed card).
+
+## ARROW SPEED BY DRAW; DUCK
+- The hero's arrows fly faster the further drawn: let go at once half speed (BOW_SLOWEST), fully drawn full speed (as before, 9 px a step).
+- DUCK (C, a button by GUARD): ducks down or stands up, costs no steps (like GUARD). Ducked he's 14 px high (standing 20), his hip 6 px down, bent right over; his swings and shots come from lower. Walking, jumping or dashing stands him up.
+MY CALLS:
+- Archers now aim at his chest (0.8 of his height) instead of his middle, so an arrow loosed at him standing goes over him if he ducks in time. Loosed at him ducked, it hits.
+- The soldier's and knight's cuts still reach him ducked (their sweeps go low). Which blows should pass over a duck is yours to say.
+- The ducked pose is a first pass.

@@ -239,6 +239,30 @@ func _scene_fx_bow() -> void:
 	await run(4)
 
 
+## An archer on the same floor: he ducks as it draws, the arrow goes over; stands, swings.
+func _scene_duck() -> void:
+	s.hero.pos = Vector2(66 * 8, 24 * 8)
+	s.hero.was = s.hero.pos
+	s.hero.face = 1
+	var ar = null
+	for f in s.foes:
+		if f.kind == "archer":
+			ar = f
+	s.foes = [ar]
+	ar.pos = s.hero.pos + Vector2(90, 0)
+	ar.was = ar.pos
+	ar.face = -1
+	ar.aware = true
+	var ducked := false
+	for i in 34:
+		if not ducked and String(ar.cur.get("k", "")) == "draw" and int(ar.cur.s) >= 4:
+			s.toggle_duck()
+			ducked = true
+		await run(1)
+	s.toggle_duck()
+	await run(6)
+
+
 ## Weapons from cards: the greatsword, the spear, the shield.
 func _scene_fx_weapons() -> void:
 	await _fx_start()
