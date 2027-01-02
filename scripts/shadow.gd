@@ -107,7 +107,7 @@ const FOES := {
 	"archer": {"rig": "res://art/archer.rig.json", "hp": 40, "w": 8.0, "h": 20.0, "scale": 1.0, "walk": 0.0, "see": 220.0,
 		"weapon": "bow", "dmg": 15, "draw": 10, "rec": 14},
 	"boss": {"rig": "res://art/boss.rig.json", "hp": 520, "w": 14.0, "h": 34.0, "scale": 1.7, "walk": 1.6, "see": 400.0,
-		"weapon": "greatsword", "dmg": 34, "near": 38.0, "solid": true, "poise": true,
+		"weapon": "greatsword", "dmg": 34, "near": 38.0, "poise": true,
 		## slow: steps more wind-up than the hero's; dmg: times the knight's
 		"moves": {
 			"chop": {"move": "greatsword chop", "slow": 4, "dmg": 1.0},

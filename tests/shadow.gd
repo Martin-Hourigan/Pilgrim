@@ -202,13 +202,13 @@ func _foes() -> void:
 	steps(r, 4)
 	check(r.hero.hp == r.hero.most, "dashed through the swing: unhurt")
 	check(r.hero.pos.x > g.pos.x, "and out the other side")
-	# the knight can't be dashed through
+	# the knight can be dashed through too
 	var k := game([["boss", 30.0]])
 	k.foes[0].aware = false
 	k.foes[0].cur = {"k": "wait", "s": 0, "n": 99}
 	k.dash(1)
 	steps(k, 8)
-	check(k.hero.pos.x < k.foes[0].pos.x, "the knight blocks the way")
+	check(k.hero.pos.x > k.foes[0].pos.x, "dashed through the knight")
 	# the archer
 	var a := game([["archer", 120.0]])
 	var hit := false
