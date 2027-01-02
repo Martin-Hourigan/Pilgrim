@@ -49,6 +49,8 @@ func _process(dt: float) -> void:
 		var up: bool = sim.guard and String(sim.hero.cur.get("k", "wait")) == "wait"
 		cover = move_toward(cover, 1.0 if up else 0.0, dt / RAISE_T)
 	for b in bits.duplicate():
+		if b.kind == "rail" and sim != null and sim.shots.has(b.shot):
+			continue  # (a rail fades once its arrow's landed)
 		b.t -= dt
 		if b.t <= 0.0:
 			bits.erase(b)
@@ -92,7 +94,13 @@ func saw(e: Dictionary) -> void:
 			bits.append({"kind": "coat", "what": e.kind, "t": COAT_T, "c": KIND_COL[e.kind]})
 		"tick":
 			bits.append({"kind": "num", "at": e.at + Vector2(randf_range(-4, 4), 0), "t": 0.5, "text": str(roundi(e.dmg)), "c": KIND_COL[e.kind]})
+		"shot":
+			if e.has("ref") and (e.ref as Dictionary).get("full", false):
+				bits.append({"kind": "rail", "shot": e.ref, "pts": [e.ref.pos], "t": RAIL_T})
 		"splash":
+			for b in bits:
+				if b.kind == "rail" and e.has("ref") and is_same(b.shot, e.ref):
+					(b.pts as Array).append(e.at)  # (the line runs right to where it landed)
 			bits.append({"kind": "spark", "at": e.at, "t": 0.3, "c": Color("ff8a3a") if e.kind == "fire" else (Color("8ad04a") if e.kind == "poison" else Color("e8e0c8"))})
 
 
@@ -171,6 +179,7 @@ func _draw() -> void:
 	for f in sim.foes:
 		_unit(f)
 	_unit(sim.hero)
+	_rails()
 	_shots()
 	_preview()
 	for b in bits:
@@ -460,6 +469,32 @@ func _bow_string(u, r: Transform2D, o: Dictionary) -> void:
 	draw_rect(Rect2((h - d).round(), Vector2(1, 1)), Color("e8e0c8"))  # (the fletching)
 
 
+const RAIL_T := 0.35  # seconds a fully drawn arrow's line lingers once it's landed
+const RAIL := Color("c23a26")
+
+
+## A fully drawn arrow's line: from the bow to where it is (or landed), lingering, then fading.
+func _rails() -> void:
+	for b in bits:
+		if b.kind != "rail":
+			continue
+		var pts: Array = b.pts
+		if sim.shots.has(b.shot):
+			var q: Vector2 = (b.shot.was as Vector2).lerp(b.shot.pos, t)
+			if (pts[-1] as Vector2).distance_to(q) >= 1.0:
+				pts.append(q)
+		var k := clampf(float(b.t) / RAIL_T, 0.0, 1.0)
+		var core := Color(RAIL, k)
+		var edge := Color(GHOST[1], k * 0.8)
+		for i in range(1, pts.size()):
+			var a: Vector2 = (pts[i - 1] as Vector2).round()
+			var c: Vector2 = (pts[i] as Vector2).round()
+			if k > 0.5:
+				draw_line(a + Vector2(0, -1), c + Vector2(0, -1), edge, 1.0)
+				draw_line(a + Vector2(0, 1), c + Vector2(0, 1), edge, 1.0)
+			draw_line(a, c, core, 1.0)
+
+
 const SUMMON_T := 0.45  # seconds the summoning shows (real time, like the shield)
 const COAT_T := 0.35
 const KIND_COL := {"fire": Color("ff8a2a"), "poison": Color("8ad04a"), "burn": Color("ff8a2a"),
@@ -712,13 +747,6 @@ func _shots() -> void:
 		var d: Vector2 = (s.vel as Vector2).normalized()
 		match String(s.kind):
 			"arrow", "foe arrow":
-				if s.get("full", false):
-					# fully drawn: afterimages behind it, in the dash's reds
-					var sp: float = (s.vel as Vector2).length()
-					for i in range(3, 0, -1):
-						var q := p - d * sp * 0.3 * i
-						draw_line((q - d * 6).round(), q.round(), GHOST[i - 1], 1.0)
-						draw_rect(Rect2(q.round() - Vector2(1, 1), Vector2(2, 2)), GHOST[i - 1])
 				draw_line((p - d * 6).round(), p.round(), Color("c8a878"), 1.0)
 				draw_rect(Rect2(p.round() - Vector2(1, 1), Vector2(2, 2)), Color("d7dbe2"))
 			"bolt":

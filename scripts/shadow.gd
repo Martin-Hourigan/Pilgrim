@@ -1174,7 +1174,7 @@ func _shoot(u: Unit, kind: String, aim: float, power := 1.0, speed := 1.0) -> vo
 		"dmg": float(spec.dmg) * power, "status": spec.get("status", ""), "full": power >= 0.999 and u == hero})
 	if u == hero and kind in ["fire", "poison"]:
 		flame = ""
-	events.append({"what": "shot", "kind": kind})
+	events.append({"what": "shot", "kind": kind, "ref": shots[-1]})
 
 
 func _fly() -> void:
@@ -1200,7 +1200,7 @@ func _fly() -> void:
 				break
 		if gone:
 			shots.erase(s)
-			events.append({"what": "splash", "at": s.pos, "kind": s.kind})
+			events.append({"what": "splash", "at": s.pos, "kind": s.kind, "ref": s})
 
 
 func _lasting() -> void:
