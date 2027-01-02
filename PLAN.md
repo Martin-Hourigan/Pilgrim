@@ -142,3 +142,14 @@ MY CALLS:
 - Burning: flames flicker over the body, embers rise, it gives off light. Poisoned: bubbles rise and pop, drops fall.
 - Over the head of anyone burning or poisoned: a small flame or drop, with a line under it for the time left. Each tick shows its damage in the status colour.
 - Thrown fire leaves an ember trail; thrown poison a drip trail.
+
+## MORE PACK-HERO: SYMBOL GRID, CARD TEXT, BARS ON TOP
+- Commands are square buttons in a grid, 3 across, a pixel symbol each (boot MOVE, arrow JUMP, chevrons DASH, your weapon ATTACK, shield GUARD, flask FLASK, hourglass WAIT, flame THROW, flamed sword BLADE, fire REST). Pips along the bottom (swings, flasks, blocks). Key letter in the corner, not on a phone.
+- Portrait: health and stamina over the picture, full width.
+- Card number keys hidden on a phone too.
+- The picked card opens out with what it does written under it, as Pack-hero's does.
+MY CALLS:
+- A card that needs no aim (weapon, shield, fire, poison) is picked on the first tap (to read it) and played on a second tap on it, or a tap on the picture. Was: played at once.
+- The card words (edit freely): HEAVY "Your weapon's heavy attack, aimed where you tap." GREATSWORD / SPEAR "A <weapon> in your hand for 5 swings, then back to your sword." SHIELD "A shield on your arm. Guard to block 5 blows." FIRE / POISON "<Fire/Poison> in your off hand. Throw it, or put it on your blade for 3 hits. Burns/Poisons." BOW "Shoot an arrow where you tap." BOLT "Loose a bolt where you tap."
+- Symbols are placeholders drawn by me.
+- Landscape keeps health and stamina atop the left column (the picture runs the full height there).

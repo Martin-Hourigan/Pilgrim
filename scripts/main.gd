@@ -157,6 +157,15 @@ func quit_game() -> void:
 	view.sim = null
 
 
+var BARS_H: float:
+	get: return 0.0 if landscape() else u(16)  # (portrait: health and stamina over the picture)
+
+
+## Key letters on the buttons: not on a phone.
+func show_keys() -> bool:
+	return not OS.has_feature("mobile")
+
+
 func landscape() -> bool:
 	return vs().x >= vs().y
 
@@ -167,7 +176,7 @@ func columns() -> Array:
 	if landscape():
 		var cw := u(128)
 		return [Rect2(s.position, Vector2(cw, s.size.y)), Rect2(Vector2(s.end.x - cw, s.position.y), Vector2(cw, s.size.y))]
-	var top := s.position.y + s.size.y * 0.45
+	var top := s.position.y + BARS_H + s.size.y * 0.45
 	var w := (s.size.x - u(6)) / 2.0
 	return [Rect2(Vector2(s.position.x, top), Vector2(w, s.end.y - top)), Rect2(Vector2(s.position.x + w + u(6), top), Vector2(w, s.end.y - top))]
 
@@ -181,7 +190,7 @@ func fit() -> Array:
 		var full := safe().grow(u(8))  # (the picture can go right to the top and bottom)
 		room = Rect2(Vector2(c[0].end.x + u(6), full.position.y), Vector2(c[1].position.x - c[0].end.x - u(12), full.size.y))
 	else:
-		room = Rect2(s.position, Vector2(s.size.x, s.size.y * 0.45 - u(6)))
+		room = Rect2(s.position + Vector2(0, BARS_H), Vector2(s.size.x, s.size.y * 0.45 - u(6)))
 	var k := maxi(1, floori(room.size.y / ShadowView.H))
 	var w := clampi(floori(room.size.x / k), 120, 480)
 	while w * k > room.size.x and k > 1:
@@ -331,10 +340,12 @@ func _pick(t: String, i := -1) -> void:
 func _card(i: int) -> void:
 	if i >= sim.hand.size():
 		return
-	if Shadow.CARDS[sim.hand[i]].get("aim", false):
-		_pick("card", i)
-	else:
+	if not Shadow.CARDS[sim.hand[i]].get("aim", false) and tool == "card" and picked == i:
+		# the picked card again, one that needs no aim: play it
 		want(func() -> bool: return sim.play(i))
+		_pick("move")
+		return
+	_pick("card", i)  # picked: it opens out and says what it does
 
 
 ## Does the picked command toward world point w.
@@ -362,7 +373,10 @@ func _do(w: Vector2) -> void:
 				_pick("move")
 				return
 			var i := picked
-			want(func() -> bool: return sim.use_aimed(i, w))
+			if Shadow.CARDS[sim.hand[i]].get("aim", false):
+				want(func() -> bool: return sim.use_aimed(i, w))
+			else:
+				want(func() -> bool: return sim.play(i))
 			_pick("move")
 
 
@@ -396,7 +410,7 @@ func _update_preview() -> void:
 				var id: String = sim.hand[picked]
 				if id == "heavy":
 					view.preview = {"kind": "strike", "pts": sim.attack_path(at, true), "ok": ok}
-				else:
+				elif Shadow.CARDS[id].has("shot"):
 					view.preview = {"kind": "shot", "pts": [sim.shoulder(sim.hero), at], "ok": ok}
 
 
@@ -499,15 +513,14 @@ func commands() -> Array:
 	return out
 
 
+const GRID := 3  # buttons across
 func command_rect(i: int) -> Rect2:
 	var c: Rect2 = columns()[0]
-	var top := c.position.y + u(16)
-	var h := u(25)
 	var g := u(4)
-	if not landscape():
-		# (under the health and stamina bars)
-		h = minf(u(25), (c.size.y - u(16) - u(30)) / 10.0 - g)
-	return Rect2(Vector2(c.position.x, top + i * (h + g)), Vector2(c.size.x, h))
+	var top := c.position.y + (u(16) if landscape() else 0.0)
+	var side := floorf((c.size.x - g * (GRID - 1)) / GRID)
+	side = minf(side, (c.size.y - (top - c.position.y) - u(30)) / 4.0 - g)
+	return Rect2(Vector2(c.position.x + (i % GRID) * (side + g), top + (i / GRID) * (side + g)), Vector2(side, side))
 
 
 ## The right column's cards: a strip each, the picked one (else the last)
@@ -518,10 +531,30 @@ func card_rect(i: int) -> Rect2:
 	var strip := u(22)
 	var g := u(3)
 	var open: int = picked if (tool == "card" and picked >= 0) else sim.hand.size() - 1
+	var tall := u(96) + card_text(open).size() * u(12)
 	var y := top
 	for j in i:
-		y += (u(96) if j == open else strip) + g
-	return Rect2(Vector2(c.position.x, y), Vector2(c.size.x, u(96) if i == open else strip))
+		y += (tall if j == open else strip) + g
+	return Rect2(Vector2(c.position.x, y), Vector2(c.size.x, tall if i == open else strip))
+
+
+## What the picked card does, in lines to fit its column (none when it isn't picked).
+func card_text(i: int) -> Array:
+	if tool != "card" or picked != i or i < 0 or i >= sim.hand.size():
+		return []
+	var w: float = (columns()[1] as Rect2).size.x - u(12)
+	var out := []
+	var line := ""
+	for word in String(Shadow.CARDS[sim.hand[i]].get("text", "")).split(" "):
+		var more: String = word if line == "" else line + " " + word
+		if line != "" and font.get_string_size(more, HORIZONTAL_ALIGNMENT_LEFT, -1, int(u(9))).x > w:
+			out.append(line)
+			line = word
+		else:
+			line = more
+	if line != "":
+		out.append(line)
+	return out
 
 
 # ── Drawn over the picture ───────────────────────────────────────────────────
@@ -579,15 +612,16 @@ func _game_page() -> void:
 	ui.draw_rect(Rect2(f[0], Vector2(f[2], ShadowView.H) * float(f[1])).grow(u(2)), FRAME, false, maxf(1.0, u(1.5)))
 	var cl: Rect2 = columns()[0]
 	var cr: Rect2 = columns()[1]
-	# health and stamina atop the left column
-	_bar(Rect2(cl.position, Vector2(cl.size.x, u(5))), hero.hp / hero.most, INK)
-	_bar(Rect2(cl.position + Vector2(0, u(8)), Vector2(cl.size.x, u(3))), hero.st / Shadow.HERO.stamina, GOLD)
-	# the commands
+	# health and stamina: atop the left column, or (portrait) over the picture
+	var bars := Rect2(cl.position, Vector2(cl.size.x, 0)) if landscape() else Rect2(safe().position, Vector2(safe().size.x, 0))
+	_bar(Rect2(bars.position, Vector2(bars.size.x, u(5))), hero.hp / hero.most, INK)
+	_bar(Rect2(bars.position + Vector2(0, u(8)), Vector2(bars.size.x, u(3))), hero.st / Shadow.HERO.stamina, GOLD)
+	# the commands: square buttons, a symbol each
 	var cmds := commands()
 	for i in cmds.size():
 		var c: Array = cmds[i]
 		var r := command_rect(i)
-		_button(r, c[1] + " " + c[2], c[5], c[4], 11, c[3])
+		_icon_button(r, c)
 		match c[0]:
 			"attack":
 				_pips(r, sim.swings, GOLD)
@@ -621,11 +655,62 @@ func _game_page() -> void:
 			_text(Vector2(0, vs().y * 0.52), "tap to rise at the fire", 12, DIM, HORIZONTAL_ALIGNMENT_CENTER, vs().x)
 
 
-## Small squares along a button's right edge: how many left.
+## Small squares along a button's bottom: how many left.
 func _pips(r: Rect2, n: int, c: Color) -> void:
-	var sz := u(4)
-	for j in mini(n, 8):
-		ui.draw_rect(Rect2(Vector2(r.end.x - u(8) - j * (sz + u(2)) - sz, r.get_center().y - sz / 2.0), Vector2(sz, sz)), c)
+	var sz := maxf(2.0, floorf(u(3)))
+	var gap := maxf(1.0, floorf(u(1.5)))
+	var m := mini(n, 8)
+	var x0 := r.get_center().x - (m * (sz + gap) - gap) / 2.0
+	for j in m:
+		ui.draw_rect(Rect2(Vector2(x0 + j * (sz + gap), r.end.y - u(5) - sz), Vector2(sz, sz)).abs(), c)
+
+
+## A command: a square with its symbol (the key letter in the corner, not on a phone).
+func _icon_button(r: Rect2, c: Array) -> void:
+	_panel(r, GOLD if c[4] else EDGE, PANEL)
+	var id: String = c[0]
+	var key := id
+	var col := INK
+	match id:
+		"attack":
+			key = String(sim.weapon_spec().part)
+		"throw", "blade":
+			col = Color("ff8a2a") if sim.flame == "fire" else Color("8ad04a")
+	var rows: Array = ICONS.get(key, ICONS["wait"])
+	var px := maxf(1.0, floorf(r.size.x * 0.55 / 11.0))
+	var o := (r.get_center() - Vector2(11, rows.size()) * px / 2.0 - Vector2(0, u(2))).round()
+	for y in rows.size():
+		var row: String = rows[y]
+		for x in row.length():
+			var ch := row[x]
+			if ch == ".":
+				continue
+			var cc := col
+			if ch == "f":
+				cc = Color("ff8a2a") if sim.flame != "poison" else Color("8ad04a")
+			elif ch == "d":
+				cc = DIM
+			ui.draw_rect(Rect2(o + Vector2(x, y) * px, Vector2(px, px)), cc)
+	if show_keys():
+		_text(r.position + Vector2(u(3), u(2)), c[1], 8, DIM)
+	buttons.append([r, c[5]])
+
+
+## The commands' symbols, 11 wide (# ink, f its flame's colour, d dim).
+const ICONS := {
+	"move": ["...........", "...###.....", "...###.....", "...###.....", "...###.....", "...####....", "...######..", "...#######.", "...#######.", "...........", "..........."],
+	"jump": ["....#......", "...###.....", "..#.#.#....", "....#......", "....#......", "...........", "..d...d....", ".dd...dd...", "ddddddddd..", "...........", "..........."],
+	"dash": ["...........", "...........", "d...#...#..", "dd..##..##.", "ddd.###.###", "dd..##..##.", "d...#...#..", "...........", "###########", "...........", "..........."],
+	"sword": ["........##.", ".......###.", "......###..", ".....###...", "..#.###....", "...###.....", "...##......", "..#.#......", ".#.........", "...........", "..........."],
+	"greatsword": [".......####", "......#####", ".....#####.", "....#####..", ".#.#####...", "..#####....", "..####.....", ".#.##......", "#..........", "...........", "..........."],
+	"spear": ["........###", ".........##", "........#.#", ".......#...", "......#....", ".....#.....", "....#......", "...#.......", "..#........", ".#.........", "..........."],
+	"guard": [".#########.", ".#ddddddd#.", ".#ddd#ddd#.", ".#d#####d#.", ".#ddd#ddd#.", ".#ddd#ddd#.", "..#dd#dd#..", "...#ddd#...", "....#d#....", ".....#.....", "..........."],
+	"flask": ["....###....", ".....#.....", ".....#.....", "....#.#....", "...#...#...", "..#.....#..", "..#ddddd#..", "..#ddddd#..", "...#####...", "...........", "..........."],
+	"wait": ["..#######..", "...#...#...", "...#ddd#...", "....#d#....", ".....#.....", "....#.#....", "...#...#...", "...#ddd#...", "..#######..", "...........", "..........."],
+	"throw": ["......f....", ".....fff...", ".....fff...", "....fffff..", "....fffff..", ".....fff...", "...........", "#.#.#......", "...........", "...........", "..........."],
+	"blade": ["........#f.", ".......#ff.", "......#ff..", ".....#ff...", "..#.#ff....", "...##f.....", "...##......", "..#.#......", ".#.........", "...........", "..........."],
+	"rest": [".....f.....", "....fff....", "....fff....", "...fffff...", "...fffff...", "....fff....", "..d#####d..", ".d#######d.", "...........", "...........", "..........."],
+}
 
 
 func _cog(p: Vector2, c: Color) -> void:
@@ -674,15 +759,20 @@ func _hand_card(i: int, r: Rect2) -> void:
 	var on := tool == "card" and picked == i
 	_panel(r, GOLD if on else FRAME, CARD)
 	ui.draw_rect(Rect2(r.position + Vector2(u(4), u(4)), Vector2(u(3), u(14))), _card_col(id))
-	_text(r.position + Vector2(u(11), u(4)), str(i + 1), 10, DIM)
-	_text(r.position + Vector2(u(22), u(4)), String(c.name).capitalize(), 11, INK)
+	if show_keys():
+		_text(r.position + Vector2(u(11), u(4)), str(i + 1), 10, DIM)
+	_text(r.position + Vector2(u(22) if show_keys() else u(12), u(4)), String(c.name).capitalize(), 11, INK)
 	if r.size.y > u(40):
-		var pic := Rect2(r.position + Vector2(u(5), u(22)), Vector2(r.size.x - u(10), r.size.y - u(44)))
+		var pic := Rect2(r.position + Vector2(u(5), u(22)), Vector2(r.size.x - u(10), u(52)))
 		ui.draw_rect(pic, CARD_PIC)
 		ui.draw_rect(Rect2(pic.position, Vector2(pic.size.x, maxf(1.0, u(1)))), _card_col(id).darkened(0.3))
 		_card_pic(id, pic)
 		var what := "Aim" if c.get("aim", false) else "Self"
-		_text(Vector2(r.position.x + u(6), r.end.y - u(18)), "%s  %d steps" % [what, _card_steps(id)], 10, _card_col(id))
+		var base := r.end.y - card_text(i).size() * u(12)
+		_text(Vector2(r.position.x + u(6), base - u(18)), "%s  %d steps" % [what, _card_steps(id)], 10, _card_col(id))
+		var lines := card_text(i)
+		for j in lines.size():
+			_text(Vector2(r.position.x + u(6), base + u(12) * j - u(2)), lines[j], 9, INK.darkened(0.15))
 	var ii := i
 	buttons.append([r, func(): _card(ii)])
 

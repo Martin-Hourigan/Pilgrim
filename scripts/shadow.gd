@@ -118,14 +118,14 @@ const FOES := {
 }
 
 const CARDS := {
-	"heavy": {"name": "HEAVY", "aim": true},
-	"greatsword": {"name": "GREATSWORD", "weapon": "greatsword"},
-	"spear": {"name": "SPEAR", "weapon": "spear"},
-	"shield": {"name": "SHIELD", "blocks": 5},
-	"fire": {"name": "FIRE", "flame": "fire"},
-	"poison": {"name": "POISON", "flame": "poison"},
-	"bow": {"name": "BOW", "aim": true, "shot": "arrow"},
-	"bolt": {"name": "BOLT", "aim": true, "shot": "bolt"},
+	"heavy": {"name": "HEAVY", "aim": true, "text": "Your weapon's heavy attack, aimed where you tap."},
+	"greatsword": {"name": "GREATSWORD", "weapon": "greatsword", "text": "A greatsword in your hand for 5 swings, then back to your sword."},
+	"spear": {"name": "SPEAR", "weapon": "spear", "text": "A spear in your hand for 5 swings, then back to your sword."},
+	"shield": {"name": "SHIELD", "blocks": 5, "text": "A shield on your arm. Guard to block 5 blows."},
+	"fire": {"name": "FIRE", "flame": "fire", "text": "Fire in your off hand. Throw it, or put it on your blade for 3 hits. Burns."},
+	"poison": {"name": "POISON", "flame": "poison", "text": "Poison in your off hand. Throw it, or put it on your blade for 3 hits. Poisons."},
+	"bow": {"name": "BOW", "aim": true, "shot": "arrow", "text": "Shoot an arrow where you tap."},
+	"bolt": {"name": "BOLT", "aim": true, "shot": "bolt", "text": "Loose a bolt where you tap."},
 }
 const DECK := ["heavy", "heavy", "heavy", "greatsword", "spear", "shield", "fire", "poison", "bow", "bolt"]
 const HAND_MAX := 5
