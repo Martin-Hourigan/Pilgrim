@@ -172,3 +172,4 @@ MY CALLS:
 - Archers now aim at his chest (0.8 of his height) instead of his middle, so an arrow loosed at him standing goes over him if he ducks in time. Loosed at him ducked, it hits.
 - The soldier's and knight's cuts still reach him ducked (their sweeps go low). Which blows should pass over a duck is yours to say.
 - The ducked pose is a first pass.
+- A fully drawn arrow leaves three afterimages behind it in the dash's reds (only fully drawn ones; MY CALL).

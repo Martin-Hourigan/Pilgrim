@@ -712,6 +712,13 @@ func _shots() -> void:
 		var d: Vector2 = (s.vel as Vector2).normalized()
 		match String(s.kind):
 			"arrow", "foe arrow":
+				if s.get("full", false):
+					# fully drawn: afterimages behind it, in the dash's reds
+					var sp: float = (s.vel as Vector2).length()
+					for i in range(3, 0, -1):
+						var q := p - d * sp * 0.3 * i
+						draw_line((q - d * 6).round(), q.round(), GHOST[i - 1], 1.0)
+						draw_rect(Rect2(q.round() - Vector2(1, 1), Vector2(2, 2)), GHOST[i - 1])
 				draw_line((p - d * 6).round(), p.round(), Color("c8a878"), 1.0)
 				draw_rect(Rect2(p.round() - Vector2(1, 1), Vector2(2, 2)), Color("d7dbe2"))
 			"bolt":
