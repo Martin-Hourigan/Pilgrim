@@ -250,7 +250,7 @@ func _cards() -> void:
 	for i in 3:
 		if s.attack(s.foes[0].mid()) and s.hero.cur.k == "draw":
 			drawn += 1
-		calm(s, 8)
+		calm(s, Shadow.BOW_DRAW + 3)
 	check(drawn == 3 and s.weapon == "sword", "ATTACK shoots: 3 arrows, then the sword's back", "%d %s" % [drawn, s.weapon])
 
 

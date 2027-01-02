@@ -229,7 +229,7 @@ func _scene_fx_bow() -> void:
 	for i in 3:
 		s.foes[0].hp = 999
 		s.attack(s.foes[0].mid() + Vector2(0, -4))
-		await run(9)
+		await run(12)
 	await run(4)
 
 

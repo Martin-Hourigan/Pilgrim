@@ -101,6 +101,14 @@ static func _layout(rig: Dictionary, root: Transform2D, o: Dictionary) -> Array:
 
 
 ## Where node `name` is, the rig placed by root in the pose in o.
+## Node name's whole transform in the world (its part's shapes are drawn in it).
+static func xform(path: String, name: String, root: Transform2D, o := {}) -> Transform2D:
+	var by_name := {}
+	for n in get_rig(path).get("nodes", []):
+		by_name[n["name"]] = n
+	return _world(name, by_name, root, o, {}) if by_name.has(name) else root
+
+
 static func point(path: String, name: String, root: Transform2D, o := {}) -> Vector2:
 	var by_name := {}
 	for n in get_rig(path).get("nodes", []):

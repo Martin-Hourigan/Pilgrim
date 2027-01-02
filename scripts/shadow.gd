@@ -131,6 +131,7 @@ const DECK := ["heavy", "heavy", "heavy", "greatsword", "spear", "shield", "fire
 const HAND_MAX := 5
 const DEAL := 3
 const CAST := 4  # steps to loose a shot or throw a flame
+const BOW_DRAW := 7  # steps to draw the bow right back and loose
 const COAT := 3  # hits a flame on the blade lasts
 ## Shots: px a step, falling a step, damage, burn/poison.
 const SHOTS := {
@@ -423,7 +424,7 @@ func attack(at: Vector2, heavy := false) -> bool:
 		var ab := aim_to(hero, at)
 		if ab[1]:
 			hero.face = -hero.face
-		hero.cur = {"k": "draw", "s": -1 if ab[1] else 0, "n": CAST, "aim": clampf(float(ab[0]), -80.0, 80.0), "shot": spec.shot}
+		hero.cur = {"k": "draw", "s": -1 if ab[1] else 0, "n": BOW_DRAW, "aim": clampf(float(ab[0]), -80.0, 80.0), "shot": spec.shot}
 		hero.st -= float(spec.st)
 		guard = false
 		return true
@@ -944,6 +945,10 @@ func look(u: Unit, p: Dictionary = {}) -> Dictionary:
 	var g := gear_of(u)
 	var part: String = WEAPONS[g].part if WEAPONS.has(g) else g
 	var reach := float(WEAPONS[g].reach) if WEAPONS.has(g) else 2.0
+	if part == "bow" and u.cur.get("k", "") == "draw":
+		# drawn: the string's drawn to the hand (by the view), the limbs bent further
+		part = "bow_drawn"
+		o["scale"]["weapon"] = Vector2(1.0 + 0.6 * draw_k(u), 1.0 - 0.08 * draw_k(u))
 	o["swap"] = {"sword": part, "greatsword": part, "bow": part}
 	o["off"] = {"tip": Vector2(reach - 15.6, 0)}
 	if u == hero and blocks > 0:
@@ -968,14 +973,22 @@ func look(u: Unit, p: Dictionary = {}) -> Dictionary:
 			o["z"] = zs
 	elif u.cur.get("k", "") == "draw":
 		# the other hand draws the string back from the bow to his chin
-		var k := clampf(float(u.cur.s) / float(u.cur.n), 0.0, 1.0)
+		var k := draw_k(u)
 		var sb := Vector2(0.8, 0.0)  # (the back shoulder, from the front one)
 		var aim := deg_to_rad(float(u.cur.aim))
-		var to: Vector2 = (hand - sb).lerp(Vector2(1.6, 1.2).rotated(aim), smoothstep(0.0, 1.0, k * 1.4))
+		var to: Vector2 = (hand - sb).lerp(Vector2(-0.6, 0.9).rotated(aim), k)
 		var b := _reach(to, false)
 		rot["arm_b"] = b[0] - deg_to_rad(70.0)
 		rot["fore_b"] = b[1] - b[0] + deg_to_rad(20.0)
 	return o
+
+
+## How far u's bow is drawn (0..1): eased back over most of the draw, held at the end.
+func draw_k(u: Unit, t := 1.0) -> float:
+	if u.cur.get("k", "") != "draw":
+		return 0.0
+	var f := clampf((float(u.cur.s) - 1.0 + t) / maxf(1.0, float(u.cur.n) * 0.75), 0.0, 1.0)
+	return smoothstep(0.0, 1.0, f)
 
 
 ## The upper arm's and forearm's angles (radians, in the body) reaching the

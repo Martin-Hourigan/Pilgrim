@@ -396,6 +396,8 @@ func _unit(u) -> void:
 		go["all"] = g[1]
 		RigArt.draw(self, u.rig, g[0], go)
 	RigArt.draw(self, u.rig, r, o)
+	if u.cur.get("k", "") == "draw":
+		_bow_string(u, r, o)
 	# what's held in the off hand, or on the blade
 	if u == sim.hero and (sim.flame != "" or sim.coat != ""):
 		var col := Color("ff8a2a") if (sim.flame == "fire" or sim.coat == "fire") else Color("8ad04a")
@@ -421,6 +423,25 @@ func _unit(u) -> void:
 		for b in bits:
 			if b.kind == "coat":
 				_coat_fx(u, b, r, o, p)
+
+
+## A drawn bow: the string from each end of the bow back to the drawing hand, and the arrow on it.
+func _bow_string(u, r: Transform2D, o: Dictionary) -> void:
+	var xf := RigArt.xform(u.rig, "weapon", r, o)
+	var a := xf * Vector2(0.2, -9.0)
+	var b := xf * Vector2(0.2, 9.0)
+	var h := RigArt.point(u.rig, "off", r, o)
+	var grip := RigArt.point(u.rig, "weapon", r, o)
+	var sc := Color("d8d0bc")
+	draw_line(a.round(), h.round(), sc, 1.0)
+	draw_line(b.round(), h.round(), sc, 1.0)
+	var d := (grip - h).normalized()
+	if d == Vector2.ZERO:
+		return
+	var tip := grip + d * 3.0
+	draw_line(h.round(), tip.round(), Color("c8a878"), 1.0)
+	draw_rect(Rect2(tip.round() - Vector2(1, 1), Vector2(2, 2)), Color("d7dbe2"))
+	draw_rect(Rect2((h - d).round(), Vector2(1, 1)), Color("e8e0c8"))  # (the fletching)
 
 
 const SUMMON_T := 0.45  # seconds the summoning shows (real time, like the shield)
