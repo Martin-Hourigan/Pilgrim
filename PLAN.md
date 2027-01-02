@@ -173,3 +173,12 @@ MY CALLS:
 - DECIDED: DUCK only lowers his hitbox; it isn't a dodge (the dash is). Whatever reaches the lower box still hits.
 - The ducked pose is a first pass.
 - A fully drawn arrow leaves a red line from the bow to where it lands, like a railgun shot: it lingers 0.35 s after it lands (RAIL_T), thick at first, then fades (only fully drawn ones; MY CALL).
+
+## MAP TIDY, STAIRS
+- Flatter: the 3-high step near the start is now a 2-high rise with stairs up and down; the pit is 2 deep (was 3); the ledges up to the raised ground are gone (stairs instead); the drop into the arena is stairs down.
+- The archer's ledge is a square lower (4 above the floor) with a new ledge beside it, 2 above the floor, to jump up by.
+- The boss door is 5 squares further in (past the foot of the arena stairs).
+MY CALLS:
+- Stairs are 45 degrees, / and \ in the map (: is rock behind them, not solid). You just walk up and down them (no up press), soldiers too; you can jump onto them and land on them, and jump off them.
+- Drawn as two 4 px steps a square.
+- MOVE's preview follows the way he'd walk: along the ground, up or down stairs, off an edge, to the point you pick.

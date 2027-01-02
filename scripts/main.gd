@@ -390,13 +390,9 @@ func _update_preview() -> void:
 	var ok: bool = sim.idle()
 	match tool:
 		"move":
+			# the way he'd walk there: along the ground, up or down stairs
 			var x := clampf(at.x, 0.0, sim.cols * Shadow.T)
-			var pts: Array = []
-			var from: float = sim.hero.pos.x
-			var n := int(absf(x - from) / 4.0)
-			for j in n + 1:
-				pts.append(Vector2(lerpf(from, x, float(j) / maxf(1.0, n)), sim.hero.pos.y))
-			view.preview = {"kind": "path", "pts": pts, "ok": ok or sim.hold != 0}
+			view.preview = {"kind": "path", "pts": sim.walk_path(x), "ok": ok or sim.hold != 0}
 		"jump":
 			view.preview = {"kind": "path", "pts": sim.jump_path(at), "ok": ok and sim.hero.st >= Shadow.HERO.jump_st}
 		"dash":

@@ -168,6 +168,17 @@ func _draw() -> void:
 					draw_rect(Rect2(p + Vector2(Shadow.T - 1, 0), Vector2(1, Shadow.T)), ROCK_EDGE)
 				if sim.cell(x, y + 1) != "#":
 					draw_rect(Rect2(p + Vector2(0, Shadow.T - 1), Vector2(Shadow.T, 1)), ROCK_EDGE)
+			elif c == ":":
+				draw_rect(Rect2(p, Vector2(Shadow.T, Shadow.T)), ROCK)  # (behind stairs)
+			elif c == "/" or c == "\\":
+				# stairs: two steps a square, each 4 px
+				for j in 2:
+					var hgt := 4 * (j + 1)
+					var sx := j * 4 if c == "/" else Shadow.T - 4 - j * 4
+					draw_rect(Rect2(p + Vector2(sx, Shadow.T - hgt), Vector2(4, hgt)), ROCK)
+					draw_rect(Rect2(p + Vector2(sx, Shadow.T - hgt), Vector2(4, 1)), ROCK_TOP)
+					draw_rect(Rect2(p + Vector2(sx, Shadow.T - hgt - 1), Vector2(4, 1)), OUT)
+					draw_rect(Rect2(p + Vector2(sx + (0 if c == "/" else 3), Shadow.T - hgt), Vector2(1, 4)), ROCK_EDGE)
 			elif c == "=":
 				draw_rect(Rect2(p + Vector2(0, -1), Vector2(Shadow.T, 4)), OUT)
 				draw_rect(Rect2(p, Vector2(Shadow.T, 2)), LEDGE)

@@ -263,6 +263,26 @@ func _scene_duck() -> void:
 	await run(6)
 
 
+## The map: a picture at the low rise, the archer's ledges, the stairs up, the stairs into the arena.
+func _scene_tour() -> void:
+	for at in [Vector2(38, 22), Vector2(70, 24), Vector2(91, 24), Vector2(104, 20)]:
+		s.hero.pos = at * 8.0
+		s.hero.was = s.hero.pos
+		s.hero.air = false
+		await run(1)
+
+
+## He walks up the stairs onto the raised ground and down into the arena.
+func _scene_stairs() -> void:
+	s.foes = []
+	s.hero.pos = Vector2(86 * 8, 24 * 8)
+	s.hero.was = s.hero.pos
+	s.hold = 1
+	await run(70)
+	s.hold = 0
+	await run(3)
+
+
 ## Weapons from cards: the greatsword, the spear, the shield.
 func _scene_fx_weapons() -> void:
 	await _fx_start()

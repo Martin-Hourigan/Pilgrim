@@ -265,6 +265,28 @@ func solid_at(p: Vector2) -> bool:
 	return cell(floori(p.x / T), floori(p.y / T)) == "#"
 
 
+## The stair surface's y at x, in cell (cx, cy) (INF: no stair there). / rises to the right, \ to the left.
+func stair_y(cx: int, cy: int, x: float) -> float:
+	var c := cell(cx, cy)
+	var f := clampf(x / T - cx, 0.0, 1.0)
+	if c == "/":
+		return (cy + 1) * T - f * T
+	if c == "\\":
+		return cy * T + f * T
+	return INF
+
+
+## The stair surface nearest p's feet, within reach px up or down (INF: none).
+func stair_under(p: Vector2, reach: float) -> float:
+	var cx := floori(p.x / T)
+	var best := INF
+	for cy in range(floori((p.y - reach) / T), floori((p.y + reach) / T) + 1):
+		var y := stair_y(cx, cy, p.x)
+		if y != INF and absf(y - p.y) <= reach and (best == INF or absf(y - p.y) < absf(best - p.y)):
+			best = y
+	return best
+
+
 func ledge_at(x: int, y: int) -> bool:
 	return cell(x, y) == "="
 
@@ -273,7 +295,7 @@ func ledge_at(x: int, y: int) -> bool:
 func ground_under(p: Vector2) -> bool:
 	var x := floori(p.x / T)
 	var y := floori((p.y + 0.5) / T)
-	return cell(x, y) == "#" or ledge_at(x, y)
+	return cell(x, y) == "#" or ledge_at(x, y) or stair_under(p, 0.6) != INF
 
 
 ## Nothing solid between a and b.
@@ -544,6 +566,32 @@ func jump_path(at: Vector2) -> Array:
 		pts.append(g.pos)
 		if not g.air:
 			break
+	return pts
+
+
+## Where walking to x would take him: along the ground, up and down stairs,
+## off an edge and down (until he's there or something stops him).
+func walk_path(x: float) -> Array:
+	var g := Unit.new()
+	g.pos = hero.pos
+	g.w = hero.w
+	g.h = hero.h
+	g.air = hero.air
+	var pts := [g.pos]
+	for i in 300:
+		var dx := clampf(x - g.pos.x, -HERO.walk, HERO.walk)
+		if absf(dx) < 0.01 and not g.air:
+			break
+		var was := g.pos
+		if not g.air:
+			_move_x(g, dx)
+		_fall(g)
+		if g.pos.distance_to(pts[-1]) >= 2.0 or i % 4 == 0:
+			pts.append(g.pos)
+		if g.pos.distance_to(was) < 0.01:
+			break  # (a wall)
+	if pts[-1] != g.pos:
+		pts.append(g.pos)
 	return pts
 
 
@@ -886,12 +934,25 @@ func _move_x(u: Unit, dx: float) -> void:
 		return
 	var nx := u.pos.x + dx
 	var side := nx + signf(dx) * u.w / 2.0
-	for yy in [u.pos.y - 1.0, u.pos.y - u.h / 2.0, u.pos.y - u.h + 1.0]:
+	var probes := [u.pos.y - 1.0, u.pos.y - u.h / 2.0, u.pos.y - u.h + 1.0]
+	if not u.air and stair_under(u.pos, 1.0) != INF:
+		probes.pop_front()  # (on stairs his feet rise to the floor at the top)
+	for yy in probes:
 		if solid_at(Vector2(side, yy)):
 			var edge := floorf(side / T) * T if dx > 0 else (floorf(side / T) + 1) * T
 			nx = edge - signf(dx) * (u.w / 2.0 + 0.01)
 			break
 	u.pos.x = nx
+	if not u.air:
+		# on stairs: up or down them with the step
+		var sy := stair_under(u.pos, absf(dx) + 1.5)
+		if sy != INF:
+			u.pos.y = sy
+		elif solid_at(u.pos - Vector2(0, 0.5)):
+			# off the top of the stairs: up onto the floor there
+			var top := floorf((u.pos.y - 0.5) / T) * T
+			if u.pos.y - top <= absf(dx) + 1.5:
+				u.pos.y = top
 
 
 ## Gravity, landing on rock or ledges, bumping heads.
@@ -916,6 +977,13 @@ func _fall(u: Unit) -> void:
 						ny = top
 						u.vel.y = 0.0
 						u.air = false
+		if u.air:
+			# landing on stairs
+			var sy := stair_under(Vector2(u.pos.x, ny), ny - u.pos.y + 1.0)
+			if sy != INF and sy >= u.pos.y - 0.01 and sy <= ny + 0.01:
+				ny = sy
+				u.vel.y = 0.0
+				u.air = false
 	else:
 		for x in xs:
 			if solid_at(Vector2(x, ny - u.h)):

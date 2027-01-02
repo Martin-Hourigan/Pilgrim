@@ -94,19 +94,31 @@ func _moves() -> void:
 			up += 1
 	check(y - top > 23.0 and y - top < 28.0 and not s.hero.air and is_equal_approx(s.hero.pos.y, y), "up about 25 px and back down", str(y - top))
 	check(up <= 15, "in the air about 13 steps", str(up))
-	# onto the step up (3 squares high), from beside it
-	s.hero.pos = Vector2(33 * 8 - 6, y)
-	var path: Array = s.jump_path(Vector2(36 * 8, y - 24))
-	check(absf((path[-1] as Vector2).y - 21 * 8) < 0.5, "the jump's path ends on the step", str(path[-1]))
-	s.jump(Vector2(36 * 8, y - 24))
+	# onto the step up to the archer (a ledge 2 squares high), from beside it
+	s.hero.pos = Vector2(69 * 8, y)
+	var path: Array = s.jump_path(Vector2(73 * 8, y - 20))
+	check(absf((path[-1] as Vector2).y - 22 * 8) < 0.5, "the jump's path ends on the step", str(path[-1]))
+	s.jump(Vector2(73 * 8, y - 20))
 	s.hold = -1  # (no steering in the air)
 	steps(s, 8)
 	s.hold = 0
 	steps(s, 20)
-	check(is_equal_approx(s.hero.pos.y, 21 * 8), "jumped up onto the step", str(s.hero.pos))
+	check(is_equal_approx(s.hero.pos.y, 22 * 8), "jumped up onto the step", str(s.hero.pos))
+	# stairs: walked up onto the raised ground, and down off the low rise
+	s.hero.pos = Vector2(88 * 8, 24 * 8)
+	s.hero.air = false
+	s.hold = 1
+	steps(s, 40)
+	s.hold = 0
+	check(s.hero.pos.x > 97 * 8 and is_equal_approx(s.hero.pos.y, 20 * 8) and not s.hero.air, "walks up the stairs", str(s.hero.pos))
+	s.hero.pos = Vector2(38 * 8, 22 * 8)
+	s.hold = 1
+	steps(s, 20)
+	s.hold = 0
+	check(s.hero.pos.x > 44 * 8 and is_equal_approx(s.hero.pos.y, 24 * 8) and not s.hero.air, "walks down the stairs", str(s.hero.pos))
 	# a ledge: land on it from below, then drop through
-	var l := Vector2(66 * 8, 19 * 8)
-	s.hero.pos = l + Vector2(0, 40)
+	var l := Vector2(66 * 8, 20 * 8)
+	s.hero.pos = l + Vector2(0, 32)
 	s.hero.air = false
 	s.jump()
 	steps(s, 30)
