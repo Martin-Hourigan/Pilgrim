@@ -185,4 +185,5 @@ MY CALLS:
 
 ## PIXEL FONT (as Pack-hero)
 - The text's font (Eagle Lake) is drawn unsmoothed at half a game pixel and scaled up whole, so it's chunky like the game.
-MY CALLS: kept Eagle Lake (Pack-hero's default is Metamorphous, with a font choice in SETTINGS; not copied yet).
+- SETTINGS' FONT, as Pack-hero: Pixel (its 3x5 blocky letters), Eagle Lake, Grenze, Metamorphous (default). Each button named in its own font, a sample line under them. Saved.
+MY CALLS: the fonts sized so their capitals come out the same height; text keeps its small letters in the fonts (Pack-hero starts every word with a capital); a few letters added to the pixel font (, ' ! ( )).

@@ -43,7 +43,33 @@ var keep := true  # (off in tests: nothing saved)
 
 var ui: Control
 var updater: Node
-var font: Font
+var font: Font  # the one in use (null: the pixel font)
+var fonts := {}  # FONTS' key -> its font, unsmoothed
+## SETTINGS' FONT: a key in FONTS, or "" for the pixel font.
+var font_k := "metamorphous"
+## The fonts: cap is how much of the size a capital's height is (sized so capitals come out alike).
+const FONTS := {
+	"metamorphous": {"file": "res://fonts/Metamorphous-Regular.ttf", "cap": 0.75},
+	"eagle lake": {"file": "res://fonts/EagleLake-Regular.ttf", "cap": 0.77},
+	"grenze": {"file": "res://fonts/Grenze.ttf", "cap": 0.61},
+}
+const FONT_SHOWS := [["", "Pixel"], ["eagle lake", "Eagle Lake"], ["grenze", "Grenze"], ["metamorphous", "Metamorphous"]]
+# The pixel font: 3x5 glyphs, rows top to bottom, "#" lit (M and W 5 wide).
+const GLYPHS := {
+	"A": ".#.#.#####.##.#", "B": "##.#.###.#.###.", "C": ".###..#..#...##", "D": "##.#.##.##.###.",
+	"E": "####..##.#..###", "F": "####..##.#..#..", "G": ".###..#.##.#.##", "H": "#.##.#####.##.#",
+	"I": "###.#..#..#.###", "J": "..#..#..##.#.#.", "K": "#.##.###.#.##.#", "L": "#..#..#..#..###",
+	"M": "#.########.##.#", "N": "##.#.##.##.##.#", "O": ".#.#.##.##.#.#.", "P": "##.#.###.#..#..",
+	"Q": ".#.#.##.###..##", "R": "##.#.###.#.##.#", "S": ".###...#...###.", "T": "###.#..#..#..#.",
+	"U": "#.##.##.##.####", "V": "#.##.##.##.#.#.", "W": "#.##.########.#", "X": "#.##.#.#.#.##.#",
+	"Y": "#.##.#.#..#..#.", "Z": "###..#.#.#..###", "0": "####.##.##.####", "1": ".#.##..#..#.###",
+	"2": "##...#.#.#..###", "3": "##...#.#...###.", "4": "#.##.####..#..#", "5": "####..##...###.",
+	"6": ".###..####.####", "7": "###..#.#..#..#.", "8": "####.#####.####", "9": "####.####..###.",
+	".": ".............#.", ":": "....#.....#....", "-": "......###......", "/": "..#..#.#.#..#..",
+	"?": "##...#.#.....#.", ">": "#...#...#.#.#..", "<": "..#.#.#...#...#", "+": "....#.###.#....", " ": "...............",
+	",": "..........#.#..", "'": ".#..#..........", "!": ".#..#..#.....#.", "(": "..#.#..#..#...#", ")": "#...#..#..#.#..",
+}
+const WIDE := {"M": "#...###.###.#.##...##...#", "W": "#...##...##.#.###.###...#"}
 var buttons: Array = []  # [rect, callable], as last drawn
 
 var sim = null
@@ -100,13 +126,15 @@ func _ready() -> void:
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(ui)
 	ui.draw.connect(_paint)
-	# the font unsmoothed, drawn small and scaled up whole (chunky, as the game)
-	var ff := (load("res://fonts/EagleLake-Regular.ttf") as FontFile).duplicate() as FontFile
-	ff.antialiasing = TextServer.FONT_ANTIALIASING_NONE
-	ff.hinting = TextServer.HINTING_NONE
-	ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
-	ff.generate_mipmaps = false
-	font = ff
+	# the fonts unsmoothed, drawn small and scaled up whole (chunky, as the game)
+	for k in FONTS:
+		var ff := (load(FONTS[k]["file"]) as FontFile).duplicate() as FontFile
+		ff.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+		ff.hinting = TextServer.HINTING_NONE
+		ff.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+		ff.generate_mipmaps = false
+		fonts[k] = ff
+	use_font(font_k)
 	ui.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	updater = Updater.new()
 	add_child(updater)
@@ -592,18 +620,59 @@ func text_px() -> int:
 	return maxi(1, int((fit()[1] as int + 1) / 2))
 
 
-## Text drawn at text_px(): small, unsmoothed, scaled up whole.
-func _text(p: Vector2, t: String, size: float, c := INK, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
+func use_font(k: String) -> void:
+	font_k = k if FONTS.has(k) else ""
+	font = fonts.get(font_k)
+
+
+## Text drawn at text_px(): small, unsmoothed, scaled up whole. In the font in
+## use, or fk's ("" the pixel font).
+func _text(p: Vector2, t: String, size: float, c := INK, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0, fk: Variant = null) -> void:
+	var key: String = font_k if fk == null else String(fk)
 	var k := float(text_px())
-	var fs := maxi(4, roundi(u(size) / k))
-	ui.draw_set_transform((p + Vector2(0, fs * k * 0.8)).round(), 0.0, Vector2(k, k))
-	ui.draw_string(font, Vector2.ZERO, t, align, w / k if w > 0 else -1.0, fs, c)
+	var tw := text_w(t, size, key)
+	var x := p.x
+	if w > 0 and align == HORIZONTAL_ALIGNMENT_CENTER:
+		x += (w - tw) / 2.0
+	elif w > 0 and align == HORIZONTAL_ALIGNMENT_RIGHT:
+		x += w - tw
+	if key == "":
+		var bs := _block_px(size)
+		_block(Vector2(roundf(x), roundf(p.y + u(size) * 0.8 - 5 * bs)), t, bs, c)
+		return
+	ui.draw_set_transform(Vector2(roundf(x), roundf(p.y + u(size) * 0.8)), 0.0, Vector2(k, k))
+	ui.draw_string(fonts[key], Vector2.ZERO, t, HORIZONTAL_ALIGNMENT_LEFT, -1.0, _font_px(size, key), c)
 	ui.draw_set_transform(Vector2.ZERO)
 
 
-func text_w(t: String, size: float) -> float:
-	var k := float(text_px())
-	return font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(4, roundi(u(size) / k))).x * k
+func _font_px(size: float, key: String) -> int:
+	return maxi(4, roundi(u(size) / text_px() * 0.77 / float(FONTS[key]["cap"])))
+
+
+## The pixel font's pixel: whole text pixels, capitals as tall as the fonts'.
+func _block_px(size: float) -> float:
+	return text_px() * maxi(1, roundi(u(size) * 0.75 / text_px() / 5.0))
+
+
+func _block(at: Vector2, t: String, bs: float, c: Color) -> void:
+	var x := at.x
+	for ch in t.to_upper():
+		var gw := 5 if WIDE.has(ch) else 3
+		var g: String = WIDE[ch] if WIDE.has(ch) else GLYPHS.get(ch, GLYPHS["?"])
+		for i in gw * 5:
+			if g[i] == "#":
+				ui.draw_rect(Rect2(x + (i % gw) * bs, at.y + (i / gw) * bs, bs, bs), c)
+		x += (gw + 1) * bs
+
+
+func text_w(t: String, size: float, fk: Variant = null) -> float:
+	var key: String = font_k if fk == null else String(fk)
+	if key == "":
+		var n := 0
+		for ch in t.to_upper():
+			n += 6 if WIDE.has(ch) else 4
+		return (n - 1) * _block_px(size)
+	return fonts[key].get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, _font_px(size, key)).x * text_px()
 
 
 func _panel(r: Rect2, edge := EDGE, fill := PANEL) -> void:
@@ -850,29 +919,43 @@ func _settings_page() -> void:
 	buttons.clear()
 	ui.draw_rect(Rect2(Vector2.ZERO, vs()), Color(0, 0, 0, 0.6))
 	var s := safe()
-	var r := Rect2(s.get_center() - Vector2(u(160), u(150)), Vector2(u(320), u(300)))
+	var r := Rect2(s.get_center() - Vector2(u(160), u(169)), Vector2(u(320), u(338)))
 	_panel(r)
-	_text(r.position + Vector2(u(14), u(14)), "Screen", 15, DIM)
+	_text(r.position + Vector2(u(14), u(12)), "Screen", 13, DIM)
 	for i in 3:
-		var b := Rect2(r.position + Vector2(u(14) + i * u(99), u(38)), Vector2(u(94), u(42)))
+		var b := Rect2(r.position + Vector2(u(14) + i * u(99), u(32)), Vector2(u(94), u(36)))
 		var o: String = ORIENTS[i]
 		_button(b, o.capitalize(), func():
 			orient = o
 			_turn()
 			_save(), orient == o, 12)
-	_text(r.position + Vector2(u(14), u(88)), "Buttons", 15, DIM)
+	_text(r.position + Vector2(u(14), u(76)), "Buttons", 13, DIM)
 	for i in 2:
-		var b := Rect2(r.position + Vector2(u(14) + i * u(148), u(112)), Vector2(u(144), u(42)))
+		var b := Rect2(r.position + Vector2(u(14) + i * u(148), u(96)), Vector2(u(144), u(36)))
 		var sy := i == 0
 		_button(b, "Symbols" if sy else "Words", func():
 			symbols = sy
 			_save(), symbols == sy, 12)
-	_button(Rect2(r.position + Vector2(u(14), u(168)), Vector2(u(292), u(42))), updater.label(), updater.tap, updater.state in ["new", "ready"], 14)
+	_text(r.position + Vector2(u(14), u(140)), "Font", 13, DIM)
+	for i in FONT_SHOWS.size():
+		var b := Rect2(r.position + Vector2(u(14) + i * u(74), u(160)), Vector2(u(70), u(36)))
+		var fk: String = FONT_SHOWS[i][0]
+		_panel(b, GOLD if font_k == fk else EDGE, PANEL)
+		# (each named in its own font)
+		var fsz := 10.0
+		while fsz > 5.0 and text_w(FONT_SHOWS[i][1], fsz, fk) > b.size.x - u(6):
+			fsz -= 0.5
+		_text(Vector2(b.position.x, b.get_center().y - u(fsz) * 0.5), FONT_SHOWS[i][1], fsz, INK, HORIZONTAL_ALIGNMENT_CENTER, b.size.x, fk)
+		buttons.append([b, func():
+			use_font(fk)
+			_save()])
+	_text(r.position + Vector2(u(14), u(204)), "Fire in your off hand. Throw it, or put it on your blade.", 9, DIM)
+	_button(Rect2(r.position + Vector2(u(14), u(228)), Vector2(u(292), u(38))), updater.label(), updater.tap, updater.state in ["new", "ready"], 14)
 	if mode == "game":
-		_button(Rect2(r.position + Vector2(u(14), u(242)), Vector2(u(140), u(44))), "Main Menu", quit_game, false, 14)
-		_button(Rect2(r.position + Vector2(u(166), u(242)), Vector2(u(140), u(44))), "Carry On", func(): settings = false, true, 14)
+		_button(Rect2(r.position + Vector2(u(14), u(280)), Vector2(u(140), u(44))), "Main Menu", quit_game, false, 14)
+		_button(Rect2(r.position + Vector2(u(166), u(280)), Vector2(u(140), u(44))), "Carry On", func(): settings = false, true, 14)
 	else:
-		_button(Rect2(r.position + Vector2(u(14), u(242)), Vector2(u(292), u(44))), "Done", func(): settings = false, true, 16)
+		_button(Rect2(r.position + Vector2(u(14), u(280)), Vector2(u(292), u(44))), "Done", func(): settings = false, true, 16)
 
 
 func _save() -> void:
@@ -880,7 +963,7 @@ func _save() -> void:
 		return
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"orient": orient, "symbols": symbols}))
+		f.store_string(JSON.stringify({"orient": orient, "symbols": symbols, "font": font_k}))
 
 
 func _load() -> void:
@@ -892,3 +975,4 @@ func _load() -> void:
 	if d.get("orient", "") in ORIENTS:
 		orient = d.orient
 	symbols = bool(d.get("symbols", true))
+	use_font(String(d.get("font", font_k)))
